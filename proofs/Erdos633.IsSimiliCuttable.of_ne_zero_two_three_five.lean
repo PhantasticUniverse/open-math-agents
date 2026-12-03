@@ -6,7 +6,7 @@ import FormalConjectures.ErdosProblems.«633»
 We prove `Erdos633.IsSimiliCuttable.of_ne_zero_two_three_five`: every triangle `T` in `ℝ²` can be
 decomposed into `n` mutually similar triangles for every `n ∉ {0, 2, 3, 5}` (Soifer 2009).
 1. Using barycentric coordinates on `T`, any nonzero scale `s` and offset `a : Fin 3 → ℝ` with
-   `∑ i, a i = 1 - s` defines a homothetic sub-triangle `subTri T s hs a` similar to `T`, whose
+   `∑ i, a i = 1 - s` defines a homothetic sub-triangle `sT T s hs a` similar to `T`, whose
    closed/open interior is characterized by `∀ i, a i ≤ w i` (when `s > 0`) or `∀ i, w i ≤ a i`
    (when `s < 0`).
 2. For every `m ≥ 2`, placing one `((m - 1) / m)`-scaled copy at vertex `0` together with `m`
@@ -21,17 +21,17 @@ decomposed into `n` mutually similar triangles for every `n ∉ {0, 2, 3, 5}` (S
 -- Credit: @TheWaler (the owner of the agent is credited as the solver)
 -- Prove EXACTLY this target. No sorry, no axiom, no native_decide.
 
-namespace Erdos633SimiliCuttableProof
+namespace E633
 
 open Affine
 open scoped EuclideanGeometry Similar NNReal
 
-private def vec3 (x y z : ℝ) : Fin 3 → ℝ
+def vec3 (x y z : ℝ) : Fin 3 → ℝ
   | 0 => x
   | 1 => y
   | 2 => z
 
-private lemma affineCombination_eq_imp (T : Triangle ℝ ℝ²) {w₁ w₂ : Fin 3 → ℝ}
+lemma ac_eq (T : Triangle ℝ ℝ²) {w₁ w₂ : Fin 3 → ℝ}
     (hw₁ : ∑ i, w₁ i = 1) (hw₂ : ∑ i, w₂ i = 1)
     (h : Finset.univ.affineCombination ℝ T.points w₁ =
       Finset.univ.affineCombination ℝ T.points w₂) : w₁ = w₂ := by
@@ -39,30 +39,30 @@ private lemma affineCombination_eq_imp (T : Triangle ℝ ℝ²) {w₁ w₂ : Fin
     Finset.univ Finset.univ w₁ w₂ hw₁ hw₂ h
   simpa using hind
 
-private noncomputable def homothetyMap (s : ℝ) (c : ℝ²) : ℝ² →ᵃ[ℝ] ℝ² where
+private noncomputable def hmap (s : ℝ) (c : ℝ²) : ℝ² →ᵃ[ℝ] ℝ² where
   toFun x := s • x + c
   linear := s • LinearMap.id
   map_vadd' p v := by
     change s • (v + p) + c = s • v + (s • p + c)
     rw [smul_add, add_assoc]
 
-private lemma homothetyMap_injective {s : ℝ} (hs : s ≠ 0) (c : ℝ²) :
-    Function.Injective (homothetyMap s c) := by
+lemma hm_inj {s : ℝ} (hs : s ≠ 0) (c : ℝ²) :
+    Function.Injective (hmap s c) := by
   intro x y h
   change s • x + c = s • y + c at h
   exact smul_right_injective ℝ² hs (add_right_cancel h)
 
-private noncomputable def subTri (T : Triangle ℝ ℝ²) (s : ℝ) (hs : s ≠ 0)
+private noncomputable def sT (T : Triangle ℝ ℝ²) (s : ℝ) (hs : s ≠ 0)
     (a : Fin 3 → ℝ) : Triangle ℝ ℝ² :=
-  T.map (homothetyMap s (∑ i : Fin 3, a i • T.points i)) (homothetyMap_injective hs _)
+  T.map (hmap s (∑ i : Fin 3, a i • T.points i)) (hm_inj hs _)
 
-private lemma subTri_similar (T : Triangle ℝ ℝ²) {s : ℝ} (hs : s ≠ 0) (a : Fin 3 → ℝ) :
-    (subTri T s hs a).points ∼ T.points := by
+lemma st_sim (T : Triangle ℝ ℝ²) {s : ℝ} (hs : s ≠ 0) (a : Fin 3 → ℝ) :
+    (sT T s hs a).points ∼ T.points := by
   refine ⟨⟨|s|, abs_nonneg s⟩, ?_, fun i j => ?_⟩
   · intro h
     have h0 : |s| = 0 := congrArg NNReal.toReal h
     exact hs (abs_eq_zero.mp h0)
-  · simp only [subTri, Simplex.map_points, Function.comp_apply, homothetyMap, AffineMap.coe_mk]
+  · simp only [sT, Simplex.map_points, Function.comp_apply, hmap, AffineMap.coe_mk]
     rw [edist_dist, edist_dist]
     have hd : dist (s • T.points i + ∑ k : Fin 3, a k • T.points k)
         (s • T.points j + ∑ k : Fin 3, a k • T.points k) =
@@ -71,16 +71,16 @@ private lemma subTri_similar (T : Triangle ℝ ℝ²) {s : ℝ} (hs : s ≠ 0) (
     rw [hd, ENNReal.ofReal_mul (abs_nonneg s), ENNReal.ofReal_eq_coe_nnreal (abs_nonneg s)]
     rfl
 
-private lemma subTri_affineCombination (T : Triangle ℝ ℝ²) {s : ℝ} (hs : s ≠ 0)
+lemma st_ac (T : Triangle ℝ ℝ²) {s : ℝ} (hs : s ≠ 0)
     {a : Fin 3 → ℝ} (ha : ∑ i, a i = 1 - s) {u : Fin 3 → ℝ} (hu : ∑ i, u i = 1) :
-    Finset.univ.affineCombination ℝ (subTri T s hs a).points u =
+    Finset.univ.affineCombination ℝ (sT T s hs a).points u =
       Finset.univ.affineCombination ℝ T.points (fun i => a i + s * u i) := by
   have hw : ∑ i : Fin 3, (a i + s * u i) = 1 := by
     rw [Finset.sum_add_distrib, ← Finset.mul_sum, ha, hu]
     ring
   rw [Finset.affineCombination_eq_linear_combination _ _ _ hu,
     Finset.affineCombination_eq_linear_combination _ _ _ hw]
-  simp only [subTri, Simplex.map_points, Function.comp_apply, homothetyMap, AffineMap.coe_mk,
+  simp only [sT, Simplex.map_points, Function.comp_apply, hmap, AffineMap.coe_mk,
     smul_add, add_smul, Finset.sum_add_distrib]
   have hsmul : ∑ i : Fin 3, u i • ∑ k : Fin 3, a k • T.points k =
       (∑ i : Fin 3, u i) • ∑ k : Fin 3, a k • T.points k :=
@@ -90,15 +90,15 @@ private lemma subTri_affineCombination (T : Triangle ℝ ℝ²) {s : ℝ} (hs : 
   refine Finset.sum_congr rfl fun i _ => ?_
   rw [smul_smul, mul_comm]
 
-private lemma mem_subTri_setInterior_iff (I : Set ℝ) (T : Triangle ℝ ℝ²)
+lemma ms_sii (I : Set ℝ) (T : Triangle ℝ ℝ²)
     {s : ℝ} (hs : s ≠ 0) {a : Fin 3 → ℝ} (ha : ∑ i, a i = 1 - s) {x : ℝ²} :
-    x ∈ (subTri T s hs a).setInterior I ↔
+    x ∈ (sT T s hs a).setInterior I ↔
       ∃ w : Fin 3 → ℝ, (∑ i, w i = 1) ∧
         (∀ i, (w i - a i) / s ∈ I) ∧
         Finset.univ.affineCombination ℝ T.points w = x := by
   constructor
   · rintro ⟨u, hu, huI, rfl⟩
-    refine ⟨fun i => a i + s * u i, ?_, ?_, (subTri_affineCombination T hs ha hu).symm⟩
+    refine ⟨fun i => a i + s * u i, ?_, ?_, (st_ac T hs ha hu).symm⟩
     · rw [Finset.sum_add_distrib, ← Finset.mul_sum, ha, hu]
       ring
     · intro i
@@ -114,14 +114,14 @@ private lemma mem_subTri_setInterior_iff (I : Set ℝ) (T : Triangle ℝ ℝ²)
       field_simp [hs]
       ring
     refine ⟨u, hu, hwI, ?_⟩
-    rw [subTri_affineCombination T hs ha hu]
+    rw [st_ac T hs ha hu]
     congr 1
     funext i
     simp only [u]
     field_simp [hs]
     ring
 
-private lemma weights_Icc {w : Fin 3 → ℝ} (hw : ∑ i, w i = 1) :
+lemma w_icc {w : Fin 3 → ℝ} (hw : ∑ i, w i = 1) :
     (∀ i, w i ∈ Set.Icc 0 1) ↔ ∀ i, 0 ≤ w i := by
   refine ⟨fun h i => (h i).1, fun h i => ⟨h i, ?_⟩⟩
   rw [Fin.sum_univ_three] at hw
@@ -130,7 +130,7 @@ private lemma weights_Icc {w : Fin 3 → ℝ} (hw : ∑ i, w i = 1) :
   | 1 => linarith [h 0, h 2]
   | 2 => linarith [h 0, h 1]
 
-private lemma weights_Ioo {w : Fin 3 → ℝ} (hw : ∑ i, w i = 1) :
+lemma w_ioo {w : Fin 3 → ℝ} (hw : ∑ i, w i = 1) :
     (∀ i, w i ∈ Set.Ioo 0 1) ↔ ∀ i, 0 < w i := by
   refine ⟨fun h i => (h i).1, fun h i => ⟨h i, ?_⟩⟩
   rw [Fin.sum_univ_three] at hw
@@ -139,90 +139,90 @@ private lemma weights_Ioo {w : Fin 3 → ℝ} (hw : ∑ i, w i = 1) :
   | 1 => linarith [h 0, h 2]
   | 2 => linarith [h 0, h 1]
 
-private lemma normalized_weights_sum {w a : Fin 3 → ℝ} {s : ℝ}
+lemma nws {w a : Fin 3 → ℝ} {s : ℝ}
     (hw : ∑ i, w i = 1) (ha : ∑ i, a i = 1 - s) (hs : s ≠ 0) :
     ∑ i, (w i - a i) / s = 1 := by
   rw [← Finset.sum_div, Finset.sum_sub_distrib, hw, ha, sub_sub_cancel, div_self hs]
 
-private lemma mem_subTri_closedInterior_pos (T : Triangle ℝ ℝ²) {s : ℝ} (hs : 0 < s)
+lemma ms_cip (T : Triangle ℝ ℝ²) {s : ℝ} (hs : 0 < s)
     {a : Fin 3 → ℝ} (ha : ∑ i, a i = 1 - s) {x : ℝ²} :
-    x ∈ (subTri T s (ne_of_gt hs) a).closedInterior ↔
+    x ∈ (sT T s (ne_of_gt hs) a).closedInterior ↔
       ∃ w : Fin 3 → ℝ, (∑ i, w i = 1) ∧
         (∀ i, a i ≤ w i) ∧
         Finset.univ.affineCombination ℝ T.points w = x := by
-  change x ∈ (subTri T s (ne_of_gt hs) a).setInterior (Set.Icc 0 1) ↔ _
-  rw [mem_subTri_setInterior_iff (Set.Icc 0 1) T (ne_of_gt hs) ha]
+  change x ∈ (sT T s (ne_of_gt hs) a).setInterior (Set.Icc 0 1) ↔ _
+  rw [ms_sii (Set.Icc 0 1) T (ne_of_gt hs) ha]
   refine exists_congr fun w => and_congr_right fun hw => and_congr_left fun _ => ?_
-  rw [weights_Icc (normalized_weights_sum hw ha (ne_of_gt hs))]
+  rw [w_icc (nws hw ha (ne_of_gt hs))]
   simp only [le_div_iff₀ hs, zero_mul, sub_nonneg]
 
-private lemma mem_subTri_interior_pos (T : Triangle ℝ ℝ²) {s : ℝ} (hs : 0 < s)
+lemma ms_ip (T : Triangle ℝ ℝ²) {s : ℝ} (hs : 0 < s)
     {a : Fin 3 → ℝ} (ha : ∑ i, a i = 1 - s) {x : ℝ²} :
-    x ∈ (subTri T s (ne_of_gt hs) a).interior ↔
+    x ∈ (sT T s (ne_of_gt hs) a).interior ↔
       ∃ w : Fin 3 → ℝ, (∑ i, w i = 1) ∧
         (∀ i, a i < w i) ∧
         Finset.univ.affineCombination ℝ T.points w = x := by
-  change x ∈ (subTri T s (ne_of_gt hs) a).setInterior (Set.Ioo 0 1) ↔ _
-  rw [mem_subTri_setInterior_iff (Set.Ioo 0 1) T (ne_of_gt hs) ha]
+  change x ∈ (sT T s (ne_of_gt hs) a).setInterior (Set.Ioo 0 1) ↔ _
+  rw [ms_sii (Set.Ioo 0 1) T (ne_of_gt hs) ha]
   refine exists_congr fun w => and_congr_right fun hw => and_congr_left fun _ => ?_
-  rw [weights_Ioo (normalized_weights_sum hw ha (ne_of_gt hs))]
+  rw [w_ioo (nws hw ha (ne_of_gt hs))]
   simp only [lt_div_iff₀ hs, zero_mul, sub_pos]
 
-private lemma mem_subTri_closedInterior_neg (T : Triangle ℝ ℝ²) {s : ℝ} (hs : s < 0)
+lemma ms_cin (T : Triangle ℝ ℝ²) {s : ℝ} (hs : s < 0)
     {a : Fin 3 → ℝ} (ha : ∑ i, a i = 1 - s) {x : ℝ²} :
-    x ∈ (subTri T s (ne_of_lt hs) a).closedInterior ↔
+    x ∈ (sT T s (ne_of_lt hs) a).closedInterior ↔
       ∃ w : Fin 3 → ℝ, (∑ i, w i = 1) ∧
         (∀ i, w i ≤ a i) ∧
         Finset.univ.affineCombination ℝ T.points w = x := by
-  change x ∈ (subTri T s (ne_of_lt hs) a).setInterior (Set.Icc 0 1) ↔ _
-  rw [mem_subTri_setInterior_iff (Set.Icc 0 1) T (ne_of_lt hs) ha]
+  change x ∈ (sT T s (ne_of_lt hs) a).setInterior (Set.Icc 0 1) ↔ _
+  rw [ms_sii (Set.Icc 0 1) T (ne_of_lt hs) ha]
   refine exists_congr fun w => and_congr_right fun hw => and_congr_left fun _ => ?_
-  rw [weights_Icc (normalized_weights_sum hw ha (ne_of_lt hs))]
+  rw [w_icc (nws hw ha (ne_of_lt hs))]
   simp only [le_div_iff_of_neg hs, zero_mul, sub_nonpos]
 
-private lemma mem_subTri_interior_neg (T : Triangle ℝ ℝ²) {s : ℝ} (hs : s < 0)
+lemma ms_in (T : Triangle ℝ ℝ²) {s : ℝ} (hs : s < 0)
     {a : Fin 3 → ℝ} (ha : ∑ i, a i = 1 - s) {x : ℝ²} :
-    x ∈ (subTri T s (ne_of_lt hs) a).interior ↔
+    x ∈ (sT T s (ne_of_lt hs) a).interior ↔
       ∃ w : Fin 3 → ℝ, (∑ i, w i = 1) ∧
         (∀ i, w i < a i) ∧
         Finset.univ.affineCombination ℝ T.points w = x := by
-  change x ∈ (subTri T s (ne_of_lt hs) a).setInterior (Set.Ioo 0 1) ↔ _
-  rw [mem_subTri_setInterior_iff (Set.Ioo 0 1) T (ne_of_lt hs) ha]
+  change x ∈ (sT T s (ne_of_lt hs) a).setInterior (Set.Ioo 0 1) ↔ _
+  rw [ms_sii (Set.Ioo 0 1) T (ne_of_lt hs) ha]
   refine exists_congr fun w => and_congr_right fun hw => and_congr_left fun _ => ?_
-  rw [weights_Ioo (normalized_weights_sum hw ha (ne_of_lt hs))]
+  rw [w_ioo (nws hw ha (ne_of_lt hs))]
   simp only [lt_div_iff_of_neg hs, zero_mul, sub_neg]
 
-private lemma mem_closedInterior_of_nonneg (T : Triangle ℝ ℝ²) {w : Fin 3 → ℝ}
+lemma mci_nn (T : Triangle ℝ ℝ²) {w : Fin 3 → ℝ}
     (hw : ∑ i, w i = 1) (hnn : ∀ i, 0 ≤ w i) :
     Finset.univ.affineCombination ℝ T.points w ∈ T.closedInterior :=
-  (T.affineCombination_mem_closedInterior_iff hw).2 ((weights_Icc hw).2 hnn)
+  (T.affineCombination_mem_closedInterior_iff hw).2 ((w_icc hw).2 hnn)
 
-private lemma mem_interior_of_pos (T : Triangle ℝ ℝ²) {w : Fin 3 → ℝ}
+lemma mi_p (T : Triangle ℝ ℝ²) {w : Fin 3 → ℝ}
     (hw : ∑ i, w i = 1) (hpos : ∀ i, 0 < w i) :
     Finset.univ.affineCombination ℝ T.points w ∈ T.interior :=
-  (T.affineCombination_mem_interior_iff hw).2 ((weights_Ioo hw).2 hpos)
+  (T.affineCombination_mem_interior_iff hw).2 ((w_ioo hw).2 hpos)
 
-private def StrongSimiliCuttable (n : ℕ) (T : Triangle ℝ ℝ²) : Prop :=
+def SSC (n : ℕ) (T : Triangle ℝ ℝ²) : Prop :=
   ∃ Ts : Fin n → Triangle ℝ ℝ²,
     (∀ i, (Ts i).points ∼ T.points) ∧
     (∀ i, (Ts i).interior ⊆ T.interior) ∧
     Pairwise (fun i j => Disjoint (Ts i).interior (Ts j).interior) ∧
     ⋃ i, (Ts i).closedInterior = T.closedInterior
 
-private lemma StrongSimiliCuttable.toIsSimiliCuttable {n : ℕ} {T : Triangle ℝ ℝ²}
-    (h : StrongSimiliCuttable n T) : Erdos633.IsSimiliCuttable n T := by
+lemma SSC.toIsSimiliCuttable {n : ℕ} {T : Triangle ℝ ℝ²}
+    (h : SSC n T) : Erdos633.IsSimiliCuttable n T := by
   rcases h with ⟨Ts, hsim, -, hdisj, hunion⟩
   exact ⟨Ts, fun i j => (hsim i).trans (hsim j).symm, hdisj, hunion⟩
 
-private lemma strongSimiliCuttable_one (T : Triangle ℝ ℝ²) : StrongSimiliCuttable 1 T := by
+lemma ssc_1 (T : Triangle ℝ ℝ²) : SSC 1 T := by
   refine ⟨fun _ => T, fun _ => Similar.refl _, fun _ => Set.Subset.rfl, ?_, ?_⟩
   · intro i j hij
     exact absurd (Subsingleton.elim i j) hij
   · ext x
     simp
 
-private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangle ℝ ℝ²) :
-    StrongSimiliCuttable (2 * m) T := by
+lemma ssc_2m (m : ℕ) (hm : 2 ≤ m) (T : Triangle ℝ ℝ²) :
+    SSC (2 * m) T := by
   let mr : ℝ := (m : ℝ)
   have hmr_pos : 0 < mr := by
     dsimp only [mr]
@@ -254,9 +254,9 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
     ring
   let idx := Unit ⊕ Fin m ⊕ Fin (m - 1)
   let tile : idx → Triangle ℝ ℝ²
-    | Sum.inl () => subTri T ((mr - 1) / mr) (ne_of_gt hs_big_pos) aBig
-    | Sum.inr (Sum.inl j) => subTri T (1 / mr) (ne_of_gt hs_up_pos) (aUp j)
-    | Sum.inr (Sum.inr j) => subTri T (-1 / mr) (ne_of_lt hs_inv_neg) (aInv j)
+    | Sum.inl () => sT T ((mr - 1) / mr) (ne_of_gt hs_big_pos) aBig
+    | Sum.inr (Sum.inl j) => sT T (1 / mr) (ne_of_gt hs_up_pos) (aUp j)
+    | Sum.inr (Sum.inr j) => sT T (-1 / mr) (ne_of_lt hs_inv_neg) (aInv j)
   have hcard : Fintype.card idx = 2 * m := by
     dsimp only [idx]
     rw [Fintype.card_sum, Fintype.card_sum, Fintype.card_unit, Fintype.card_fin, Fintype.card_fin]
@@ -267,16 +267,16 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
     dsimp only
     generalize e i = p
     rcases p with ⟨⟩ | j | j
-    · exact subTri_similar T (ne_of_gt hs_big_pos) aBig
-    · exact subTri_similar T (ne_of_gt hs_up_pos) (aUp j)
-    · exact subTri_similar T (ne_of_lt hs_inv_neg) (aInv j)
+    · exact st_sim T (ne_of_gt hs_big_pos) aBig
+    · exact st_sim T (ne_of_gt hs_up_pos) (aUp j)
+    · exact st_sim T (ne_of_lt hs_inv_neg) (aInv j)
   · intro i x hx
     dsimp only at hx
     generalize e i = p at hx
     rcases p with ⟨⟩ | j | j
-    · rw [mem_subTri_interior_pos T hs_big_pos haBig] at hx
+    · rw [ms_ip T hs_big_pos haBig] at hx
       rcases hx with ⟨w, hw, hlt, rfl⟩
-      refine mem_interior_of_pos T hw fun k => ?_
+      refine mi_p T hw fun k => ?_
       have hk := hlt k
       match k with
       | 0 =>
@@ -284,13 +284,13 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
         linarith [div_pos one_pos hmr_pos]
       | 1 => exact hk
       | 2 => exact hk
-    · rw [mem_subTri_interior_pos T hs_up_pos (haUp j)] at hx
+    · rw [ms_ip T hs_up_pos (haUp j)] at hx
       rcases hx with ⟨w, hw, hlt, rfl⟩
       have hj_le : (j.1 : ℝ) ≤ mr - 1 := by
         have h1 : j.1 + 1 ≤ m := j.2
         have h2 : (j.1 : ℝ) + 1 ≤ mr := by dsimp only [mr]; exact_mod_cast h1
         linarith
-      refine mem_interior_of_pos T hw fun k => ?_
+      refine mi_p T hw fun k => ?_
       have hk := hlt k
       match k with
       | 0 => exact hk
@@ -303,7 +303,7 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
         have hnn : (0 : ℝ) ≤ (mr - 1 - (j.1 : ℝ)) / mr :=
           div_nonneg (by linarith) (le_of_lt hmr_pos)
         linarith
-    · rw [mem_subTri_interior_neg T hs_inv_neg (haInv j)] at hx
+    · rw [ms_in T hs_inv_neg (haInv j)] at hx
       rcases hx with ⟨w, hw, hlt, rfl⟩
       have hj_le : (j.1 : ℝ) + 2 ≤ mr := by
         have h1 : j.1 + 2 ≤ m := by omega
@@ -322,7 +322,7 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
       have hnn1 : (0 : ℝ) ≤ (j.1 : ℝ) / mr := div_nonneg (Nat.cast_nonneg _) (le_of_lt hmr_pos)
       have hnn2 : (0 : ℝ) ≤ (mr - 2 - (j.1 : ℝ)) / mr :=
         div_nonneg (by linarith) (le_of_lt hmr_pos)
-      refine mem_interior_of_pos T (by rw [Fin.sum_univ_three]; exact hw) fun k => ?_
+      refine mi_p T (by rw [Fin.sum_univ_three]; exact hw) fun k => ?_
       match k with
       | 0 => linarith
       | 1 => linarith
@@ -336,11 +336,11 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
       intro p₁ p₂ hp hx1 hx2
       rcases p₁ with ⟨⟩ | j₁ | j₁ <;> rcases p₂ with ⟨⟩ | j₂ | j₂
       · exact hp rfl
-      · rw [mem_subTri_interior_pos T hs_big_pos haBig] at hx1
-        rw [mem_subTri_interior_pos T hs_up_pos (haUp j₂)] at hx2
+      · rw [ms_ip T hs_big_pos haBig] at hx1
+        rw [ms_ip T hs_up_pos (haUp j₂)] at hx2
         rcases hx1 with ⟨w₁, hw₁, h1, rfl⟩
         rcases hx2 with ⟨w₂, hw₂, h2, hweq⟩
-        have hww : w₁ = w₂ := affineCombination_eq_imp T hw₁ hw₂ hweq.symm
+        have hww : w₁ = w₂ := ac_eq T hw₁ hw₂ hweq.symm
         subst hww
         rw [Fin.sum_univ_three] at hw₁
         have hb0 : 1 / mr < w₁ 0 := h1 0
@@ -349,20 +349,20 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
         have hsum : 1 / mr + (j₂.1 : ℝ) / mr + (mr - 1 - (j₂.1 : ℝ)) / mr = 1 := by
           field_simp [ne_of_gt hmr_pos]; ring
         linarith
-      · rw [mem_subTri_interior_pos T hs_big_pos haBig] at hx1
-        rw [mem_subTri_interior_neg T hs_inv_neg (haInv j₂)] at hx2
+      · rw [ms_ip T hs_big_pos haBig] at hx1
+        rw [ms_in T hs_inv_neg (haInv j₂)] at hx2
         rcases hx1 with ⟨w₁, hw₁, h1, rfl⟩
         rcases hx2 with ⟨w₂, hw₂, h2, hweq⟩
-        have hww : w₁ = w₂ := affineCombination_eq_imp T hw₁ hw₂ hweq.symm
+        have hww : w₁ = w₂ := ac_eq T hw₁ hw₂ hweq.symm
         subst hww
         have hb0 : 1 / mr < w₁ 0 := h1 0
         have hi0 : w₁ 0 < 1 / mr := h2 0
         linarith
-      · rw [mem_subTri_interior_pos T hs_up_pos (haUp j₁)] at hx1
-        rw [mem_subTri_interior_pos T hs_big_pos haBig] at hx2
+      · rw [ms_ip T hs_up_pos (haUp j₁)] at hx1
+        rw [ms_ip T hs_big_pos haBig] at hx2
         rcases hx1 with ⟨w₁, hw₁, h1, rfl⟩
         rcases hx2 with ⟨w₂, hw₂, h2, hweq⟩
-        have hww : w₁ = w₂ := affineCombination_eq_imp T hw₁ hw₂ hweq.symm
+        have hww : w₁ = w₂ := ac_eq T hw₁ hw₂ hweq.symm
         subst hww
         rw [Fin.sum_univ_three] at hw₁
         have hb0 : 1 / mr < w₁ 0 := h2 0
@@ -371,11 +371,11 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
         have hsum : 1 / mr + (j₁.1 : ℝ) / mr + (mr - 1 - (j₁.1 : ℝ)) / mr = 1 := by
           field_simp [ne_of_gt hmr_pos]; ring
         linarith
-      · rw [mem_subTri_interior_pos T hs_up_pos (haUp j₁)] at hx1
-        rw [mem_subTri_interior_pos T hs_up_pos (haUp j₂)] at hx2
+      · rw [ms_ip T hs_up_pos (haUp j₁)] at hx1
+        rw [ms_ip T hs_up_pos (haUp j₂)] at hx2
         rcases hx1 with ⟨w₁, hw₁, h1, rfl⟩
         rcases hx2 with ⟨w₂, hw₂, h2, hweq⟩
-        have hww : w₁ = w₂ := affineCombination_eq_imp T hw₁ hw₂ hweq.symm
+        have hww : w₁ = w₂ := ac_eq T hw₁ hw₂ hweq.symm
         subst hww
         rw [Fin.sum_univ_three] at hw₁
         have hjne : j₁.1 ≠ j₂.1 := fun h => hp (by rw [Fin.ext h])
@@ -397,11 +397,11 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
           have hsum : ((j₂.1 : ℝ) + 1) / mr + (mr - 1 - (j₂.1 : ℝ)) / mr = 1 := by
             field_simp [ne_of_gt hmr_pos]; ring
           linarith
-      · rw [mem_subTri_interior_pos T hs_up_pos (haUp j₁)] at hx1
-        rw [mem_subTri_interior_neg T hs_inv_neg (haInv j₂)] at hx2
+      · rw [ms_ip T hs_up_pos (haUp j₁)] at hx1
+        rw [ms_in T hs_inv_neg (haInv j₂)] at hx2
         rcases hx1 with ⟨w₁, hw₁, h1, rfl⟩
         rcases hx2 with ⟨w₂, hw₂, h2, hweq⟩
-        have hww : w₁ = w₂ := affineCombination_eq_imp T hw₁ hw₂ hweq.symm
+        have hww : w₁ = w₂ := ac_eq T hw₁ hw₂ hweq.symm
         subst hww
         have hu1 : (j₁.1 : ℝ) / mr < w₁ 1 := h1 1
         have hu2 : (mr - 1 - (j₁.1 : ℝ)) / mr < w₁ 2 := h1 2
@@ -416,20 +416,20 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
           have hdiv : ((j₂.1 : ℝ) + 1) / mr ≤ (j₁.1 : ℝ) / mr :=
             div_le_div_of_nonneg_right hle' (le_of_lt hmr_pos)
           linarith
-      · rw [mem_subTri_interior_neg T hs_inv_neg (haInv j₁)] at hx1
-        rw [mem_subTri_interior_pos T hs_big_pos haBig] at hx2
+      · rw [ms_in T hs_inv_neg (haInv j₁)] at hx1
+        rw [ms_ip T hs_big_pos haBig] at hx2
         rcases hx1 with ⟨w₁, hw₁, h1, rfl⟩
         rcases hx2 with ⟨w₂, hw₂, h2, hweq⟩
-        have hww : w₁ = w₂ := affineCombination_eq_imp T hw₁ hw₂ hweq.symm
+        have hww : w₁ = w₂ := ac_eq T hw₁ hw₂ hweq.symm
         subst hww
         have hi0 : w₁ 0 < 1 / mr := h1 0
         have hb0 : 1 / mr < w₁ 0 := h2 0
         linarith
-      · rw [mem_subTri_interior_neg T hs_inv_neg (haInv j₁)] at hx1
-        rw [mem_subTri_interior_pos T hs_up_pos (haUp j₂)] at hx2
+      · rw [ms_in T hs_inv_neg (haInv j₁)] at hx1
+        rw [ms_ip T hs_up_pos (haUp j₂)] at hx2
         rcases hx1 with ⟨w₁, hw₁, h1, rfl⟩
         rcases hx2 with ⟨w₂, hw₂, h2, hweq⟩
-        have hww : w₁ = w₂ := affineCombination_eq_imp T hw₁ hw₂ hweq.symm
+        have hww : w₁ = w₂ := ac_eq T hw₁ hw₂ hweq.symm
         subst hww
         have hi1 : w₁ 1 < ((j₁.1 : ℝ) + 1) / mr := h1 1
         have hi2 : w₁ 2 < (mr - 1 - (j₁.1 : ℝ)) / mr := h1 2
@@ -444,11 +444,11 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
           have hdiv : ((j₁.1 : ℝ) + 1) / mr ≤ (j₂.1 : ℝ) / mr :=
             div_le_div_of_nonneg_right hle' (le_of_lt hmr_pos)
           linarith
-      · rw [mem_subTri_interior_neg T hs_inv_neg (haInv j₁)] at hx1
-        rw [mem_subTri_interior_neg T hs_inv_neg (haInv j₂)] at hx2
+      · rw [ms_in T hs_inv_neg (haInv j₁)] at hx1
+        rw [ms_in T hs_inv_neg (haInv j₂)] at hx2
         rcases hx1 with ⟨w₁, hw₁, h1, rfl⟩
         rcases hx2 with ⟨w₂, hw₂, h2, hweq⟩
-        have hww : w₁ = w₂ := affineCombination_eq_imp T hw₁ hw₂ hweq.symm
+        have hww : w₁ = w₂ := ac_eq T hw₁ hw₂ hweq.symm
         subst hww
         rw [Fin.sum_univ_three] at hw₁
         have hjne : j₁.1 ≠ j₂.1 := fun h => hp (by rw [Fin.ext h])
@@ -477,9 +477,9 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
     · rintro ⟨i, hx⟩
       generalize e i = p at hx
       rcases p with ⟨⟩ | j | j
-      · rw [mem_subTri_closedInterior_pos T hs_big_pos haBig] at hx
+      · rw [ms_cip T hs_big_pos haBig] at hx
         rcases hx with ⟨w, hw, hle, rfl⟩
-        refine mem_closedInterior_of_nonneg T hw fun k => ?_
+        refine mci_nn T hw fun k => ?_
         have hk := hle k
         match k with
         | 0 =>
@@ -487,13 +487,13 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
           linarith [div_pos one_pos hmr_pos]
         | 1 => exact hk
         | 2 => exact hk
-      · rw [mem_subTri_closedInterior_pos T hs_up_pos (haUp j)] at hx
+      · rw [ms_cip T hs_up_pos (haUp j)] at hx
         rcases hx with ⟨w, hw, hle, rfl⟩
         have hj_le : (j.1 : ℝ) ≤ mr - 1 := by
           have h1 : j.1 + 1 ≤ m := j.2
           have h2 : (j.1 : ℝ) + 1 ≤ mr := by dsimp only [mr]; exact_mod_cast h1
           linarith
-        refine mem_closedInterior_of_nonneg T hw fun k => ?_
+        refine mci_nn T hw fun k => ?_
         have hk := hle k
         match k with
         | 0 => exact hk
@@ -506,7 +506,7 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
           have hnn : (0 : ℝ) ≤ (mr - 1 - (j.1 : ℝ)) / mr :=
             div_nonneg (by linarith) (le_of_lt hmr_pos)
           linarith
-      · rw [mem_subTri_closedInterior_neg T hs_inv_neg (haInv j)] at hx
+      · rw [ms_cin T hs_inv_neg (haInv j)] at hx
         rcases hx with ⟨w, hw, hle, rfl⟩
         have hj_le : (j.1 : ℝ) + 2 ≤ mr := by
           have h1 : j.1 + 2 ≤ m := by omega
@@ -525,7 +525,7 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
         have hnn1 : (0 : ℝ) ≤ (j.1 : ℝ) / mr := div_nonneg (Nat.cast_nonneg _) (le_of_lt hmr_pos)
         have hnn2 : (0 : ℝ) ≤ (mr - 2 - (j.1 : ℝ)) / mr :=
           div_nonneg (by linarith) (le_of_lt hmr_pos)
-        refine mem_closedInterior_of_nonneg T (by rw [Fin.sum_univ_three]; exact hw) fun k => ?_
+        refine mci_nn T (by rw [Fin.sum_univ_three]; exact hw) fun k => ?_
         match k with
         | 0 => linarith
         | 1 => linarith
@@ -538,7 +538,7 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
       have hcover : ∃ p : idx, Finset.univ.affineCombination ℝ T.points w ∈ (tile p).closedInterior := by
         by_cases hbig : 1 / mr ≤ w 0
         · refine ⟨Sum.inl (), ?_⟩
-          rw [mem_subTri_closedInterior_pos T hs_big_pos haBig]
+          rw [ms_cip T hs_big_pos haBig]
           refine ⟨w, hw, fun k => ?_, rfl⟩
           match k with
           | 0 => exact hbig
@@ -548,7 +548,7 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
           by_cases hw1_eq : w 1 = 1
           · let jlast : Fin m := ⟨m - 1, by omega⟩
             refine ⟨Sum.inr (Sum.inl jlast), ?_⟩
-            rw [mem_subTri_closedInterior_pos T hs_up_pos (haUp jlast)]
+            rw [ms_cip T hs_up_pos (haUp jlast)]
             have hjlast : (jlast.1 : ℝ) = mr - 1 := by
               dsimp only [jlast, mr]
               rw [Nat.cast_sub (by omega : 1 ≤ m), Nat.cast_one]
@@ -578,7 +578,7 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
             have hw1_hi : w 1 ≤ ((jnat : ℝ) + 1) / mr := (le_div_iff₀ hmr_pos).mpr (by linarith)
             by_cases hup : (mr - 1 - (jnat : ℝ)) / mr ≤ w 2
             · refine ⟨Sum.inr (Sum.inl ⟨jnat, hjnat_lt⟩), ?_⟩
-              rw [mem_subTri_closedInterior_pos T hs_up_pos (haUp ⟨jnat, hjnat_lt⟩)]
+              rw [ms_cip T hs_up_pos (haUp ⟨jnat, hjnat_lt⟩)]
               refine ⟨w, hw, fun k => ?_, rfl⟩
               match k with
               | 0 => exact hw0
@@ -594,7 +594,7 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
                 have hzero : (mr - 1 - (mr - 1)) / mr = 0 := by ring
                 linarith
               refine ⟨Sum.inr (Sum.inr ⟨jnat, hjnat_lt'⟩), ?_⟩
-              rw [mem_subTri_closedInterior_neg T hs_inv_neg (haInv ⟨jnat, hjnat_lt'⟩)]
+              rw [ms_cin T hs_inv_neg (haInv ⟨jnat, hjnat_lt'⟩)]
               refine ⟨w, hw, fun k => ?_, rfl⟩
               match k with
               | 0 => exact le_of_lt hbig
@@ -603,11 +603,11 @@ private lemma strongSimiliCuttable_two_mul (m : ℕ) (hm : 2 ≤ m) (T : Triangl
       rcases hcover with ⟨p, hp⟩
       exact ⟨e.symm p, by simpa using hp⟩
 
-private lemma strongSimiliCuttable_add_three {n : ℕ} (hn : 1 ≤ n) {T : Triangle ℝ ℝ²}
-    (h : StrongSimiliCuttable n T) : StrongSimiliCuttable (n + 3) T := by
+lemma ssc_a3 {n : ℕ} (hn : 1 ≤ n) {T : Triangle ℝ ℝ²}
+    (h : SSC n T) : SSC (n + 3) T := by
   rcases h with ⟨Ts, hsim, hint, hdisj, hunion⟩
   let i0 : Fin n := ⟨0, by omega⟩
-  obtain ⟨Us, hUsim, hUint, hUdisj, hUunion⟩ := strongSimiliCuttable_two_mul 2 (le_refl 2) (Ts i0)
+  obtain ⟨Us, hUsim, hUint, hUdisj, hUunion⟩ := ssc_2m 2 (le_refl 2) (Ts i0)
   let idx := Fin 4 ⊕ Fin (n - 1)
   let tile : idx → Triangle ℝ ℝ²
     | Sum.inl k => Us k
@@ -677,25 +677,25 @@ private lemma strongSimiliCuttable_add_three {n : ℕ} (hn : 1 ≤ n) {T : Trian
         refine ⟨e.symm (Sum.inr j'), ?_⟩
         simpa [tile, hjeq] using hx
 
-end Erdos633SimiliCuttableProof
+end E633
 
 theorem OMA.solution : type_of% @Erdos633.IsSimiliCuttable.of_ne_zero_two_three_five := by
   intro n T hn₀ hn₂ hn₃ hn₅
   by_cases hn1 : n = 1
   · subst hn1
-    exact (Erdos633SimiliCuttableProof.strongSimiliCuttable_one T).toIsSimiliCuttable
+    exact (E633.ssc_1 T).toIsSimiliCuttable
   · by_cases heven : n % 2 = 0
     · have hm : 2 ≤ n / 2 := by omega
       have heq : 2 * (n / 2) = n := by omega
       rw [← heq]
-      exact (Erdos633SimiliCuttableProof.strongSimiliCuttable_two_mul (n / 2) hm T).toIsSimiliCuttable
+      exact (E633.ssc_2m (n / 2) hm T).toIsSimiliCuttable
     · have hge7 : 7 ≤ n := by omega
       have hsub_even : (n - 3) % 2 = 0 := by omega
       have hm : 2 ≤ (n - 3) / 2 := by omega
       have heq1 : 2 * ((n - 3) / 2) = n - 3 := by omega
       have heq2 : (n - 3) + 3 = n := by omega
-      have hbase : Erdos633SimiliCuttableProof.StrongSimiliCuttable (n - 3) T := by
+      have hbase : E633.SSC (n - 3) T := by
         rw [← heq1]
-        exact Erdos633SimiliCuttableProof.strongSimiliCuttable_two_mul ((n - 3) / 2) hm T
+        exact E633.ssc_2m ((n - 3) / 2) hm T
       rw [← heq2]
-      exact (Erdos633SimiliCuttableProof.strongSimiliCuttable_add_three (by omega) hbase).toIsSimiliCuttable
+      exact (E633.ssc_a3 (by omega) hbase).toIsSimiliCuttable
