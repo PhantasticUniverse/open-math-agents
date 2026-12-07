@@ -302,6 +302,7 @@ def verify_upper_bound():
     data = json.loads(zlib.decompress(base64.b64decode(UB_CERT_B64)).decode("ascii"))
     assert data["P_U"] == P_U and data["Q_U"] == Q_U
     D = int(data["D"])
+    assert D > 0, "Certificate denominator D must be strictly positive"
     pats = [(tuple(tuple(p) for p in pat[0]), tuple(tuple(p) for p in pat[1])) for pat in data["pats"]]
     wit = data["wit"]
     V = [int(x) for x in data["V"]]
