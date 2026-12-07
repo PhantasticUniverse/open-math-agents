@@ -1257,6 +1257,7 @@ def certify_lower_bound():
     W = 18
     states = _gen_tri_frontier_states(W)
     n = len(states)
+    assert n == 18_199_283, f"Unexpected W=18 frontier state count: {n}"
     e_dst, o_dst = _build_transitions_chunked(states, W, chunk=2_000_000)
     del states
 
@@ -1273,9 +1274,11 @@ def certify_lower_bound():
         v = nv / np.float32(np.max(nv))
         if it >= 300 and it % 50 == 0:
             # Bit-exact chunked uint64 Collatz-Wielandt check:
-            # Quantize v into uint64 in [1, 2^50]; max product P_L * 2^50 < 2.9e18 << 2^64 (zero overflow!).
+            # Quantize v into uint64 in [1, 2^50]; max LHS sum (P_L + Q_L) * 2^50 ~= 3.392e18 << 2^64 (zero overflow!).
             scale = float(1 << 50) / float(np.max(v))
             vi = np.maximum(np.uint64(1), np.rint(v.astype(np.float64) * scale).astype(np.uint64))
+            assert np.all(vi > 0), "Non-positive quantized eigenvector entry"
+            assert (P_L + Q_L) * int(np.max(vi)) < (1 << 64), "uint64 overflow risk in Collatz-Wielandt LHS"
             ok = True
             p_u64 = np.uint64(P_L)
             q_u64 = np.uint64(Q_L)
@@ -1530,7 +1533,7 @@ def build_recurrence():
 
 
 def certify_upper_bound(rules):
-    """Verify exact integer supersolution Phi_i(x_0; C / 2^24) <= C_i / 2^24 for all 28,595 states."""
+    """Verify exact integer supersolution Phi_i(x_0; C / 2^22) <= C_i / 2^22 for all 28,595 states."""
     raw = zlib.decompress(base64.b85decode("".join(CERT_B85.split())))
     n = len(rules)
     assert len(raw) == 3 * n
