@@ -3,34 +3,40 @@ Zero-trust certified enclosure for `hausdorff-dimension-classical-lorenz-attract
 
 Proves rigorously for the classical Lorenz system
     dx/dt = 10 (y - x),   dy/dt = x (28 - z) - y,   dz/dt = x y - (8/3) z
-that the Hausdorff dimension d = dim_H(Lambda) of the classical Lorenz attractor satisfies:
+that the Hausdorff dimension d = dim_H(Lambda) of the classical Lorenz attractor
+Lambda = closure(W^u(0)) satisfies:
     2053/1000 <= d <= 2401313/1000000   (2.053 <= d <= 2.401313).
 
 Lower bound proof (zero-trust, from first principles):
   1. Constructs 16 pairwise-disjoint compact Markov parallelograms B_0, ..., B_15 on the
-     right wing W_+ of the Poincare section Sigma = {z = 27} in stable-aligned coordinates
-     u = x + (13/5) y and v = y - P(x) (|v| <= 1/16), mirrored to W_- by Lorenz symmetry
-     S(x, y, z) = (-x, -y, z).
+     right wing W_+ = {y - (3/2) x < 0} of the Poincare section Sigma = {z = 27} in
+     stable-aligned coordinates u = x + (13/5) y and v = y - P(x) (|v| <= 1/16), mirrored
+     to W_- by the exact Lorenz symmetry S(x, y, z) = (-x, -y, z), and defines the
+     symmetry-folded return map T(p) = R(p) if R(p) in W_+ else S(R(p)).
   2. Verifies in outward-rounded IEEE-754 interval arithmetic that the 16 parallelograms
-     and their mirrors are strictly pairwise disjoint and covered by parallelotope grids
-     in the exact orthogonal frame Q_es.
-  3. Integrates every boundary segment and every interior sub-parallelotope through a full
-     first return to Sigma using a validated 10th-order Lohner QR Taylor ODE integrator
-     (both state and 3x3 variational matrix in QR-factored frames) with flow-projected
-     Mean-Value-Theorem Poincare intersection on {z = 27}, verifying:
-       (a) strict downward departure (dz/dt < 0) and first-return crossing (dz/dt < 0);
+     and their mirrors are strictly pairwise disjoint, lie in the injective cubic chart
+     x in [-2, 8] (1 + (13/5) P'(x) > 0), and are covered by parallelotope grids in Q_es.
+  3. Integrates every boundary segment and every interior sub-parallelotope of the active
+     strongly connected component (SCC) through a full first return to Sigma using a
+     validated 10th-order Lohner QR Taylor ODE integrator (state + 3x3 variational matrix
+     with Neumann-series QR change-of-basis bounds) and flow-projected MVT Poincare
+     intersection on {z = 27}, verifying:
+       (a) strict 3-phase first-return certification (departure dz/dt < 0, rising dz/dt > 0
+           if touching z = 27, first downward crossing dz/dt < 0);
        (b) strict wing separation (y - 1.5 x < 0 on W_+, > 0 on W_-);
-       (c) strict v-band self-containment (|v_image| < 1/16) with adaptive refinement;
-       (d) strict horizontal covering of target bins B_j by R(B_i) (30 directed edges);
-       (e) exact Liouville-Frobenius lower bound mu_{ij} <= min |det DR| / ||DR||_F
-           over all sub-boxes of B_i whose image overlaps B_j (evaluated via 50-digit
-           mpmath.iv for exp).
-  4. Certifies rho(M(s_0)) >= 1 at s_0 = 53/1000 in 50-digit mpmath.iv via a Collatz-
-     Wielandt positive vector v > 0 satisfying M(s_0) v >= v. By ODE uniqueness
-     (injectivity of first return => positive gap between disjoint compact images),
-     the Mass Distribution Principle yields dim_H(E_ell) >= s_0 on every vertical slice,
-     Marstrand's Slicing Theorem yields dim_H(Lambda cap Sigma) >= 1 + s_0, and the local
-     flow-box diffeomorphism yields dim_H(Lambda) >= 2 + s_0 = 2053/1000.
+       (c) strict v-band self-containment (|v(T(p))| < 1/16) via adaptive refinement;
+       (d) strict geometric inclusion T(B_i) subset N_+ inside Immler's 400-rectangle upper
+           trapping region (AFP Lorenz_Approximation/Result_File_Coarse.thy, symmetrized to
+           the 800-rectangle trapping region N = N_+ union N_-), proving R(B_SCC) subset N;
+       (e) strict horizontal covering of target bins B_j by T(B_i);
+       (f) exact 50-digit mpmath.iv Liouville-Frobenius lower bounds mu_{ij}.
+  4. Extracts and verifies the active 15-state strongly connected component (SCC) of the
+     covering adjacency matrix and certifies rho(M_SCC(s_0)) >= 1 + 1e-4 at s_0 = 53/1000
+     in 50-digit mpmath.iv via a Collatz-Wielandt positive vector v > 0. By Perron-Frobenius
+     on the irreducible SCC submatrix, the Frostman stopping-time bound yields dim_H(E_l) >= s_0
+     on every vertical slice, Marstrand's Slicing Theorem yields dim_H(S) >= 1 + s_0,
+     R(B_SCC) subset N + Tucker (2002) / Immler (2018) yields S subset Lambda cap Sigma, and
+     the local flow-box diffeomorphism yields dim_H(Lambda) >= 2 + s_0 = 2053/1000.
 
 Upper bound proof:
   Verifies in 50-digit mpmath.iv that Leonov's (2002) exact global Lyapunov dimension
@@ -124,6 +130,204 @@ DYADIC_BINS_NUM = (
     (1437, 2253),
 )
 BINS = tuple((a / 128.0, b / 128.0) for a, b in DYADIC_BINS_NUM)
+
+# Exact 400 upper trapping-region rectangles (x0, x1, y0, y1) from Fabian Immler's
+# Isabelle/HOL Archive of Formal Proofs entry `Lorenz_Approximation/Result_File_Coarse.thy`
+# (`coarse_results`, symmetrized via `mirror_result` to the 800-rectangle trapping region N).
+# Each tuple defines the closed rectangle [(x0 - 1)/256, (x1 + 1)/256] x [(y0 - 1)/256, (y1 + 1)/256]
+# on Sigma = {z = 27} in Immler's diagonalized eigenbasis coordinates (X0, X1, X2).
+IMMLER_COARSE_RECTS = (
+    (-1129, -1125, -239, -223), (-1123, -1119, -239, -217), (-1117, -1113, -239, -211), (-1111, -1107, -237, -205),
+    (-1105, -1101, -235, -199), (-1099, -1095, -229, -193), (-1093, -1089, -223, -185), (-1087, -1083, -209, -177),
+    (-1081, -1077, -203, -171), (-1075, -1071, -197, -163), (-1069, -1065, -191, -157), (-1063, -1059, -183, -151),
+    (-1057, -1053, -177, -145), (-1051, -1047, -173, -137), (-1045, -1041, -165, -131), (-1039, -1035, -159, -127),
+    (-1033, -1029, -155, -119), (-1027, -1023, -147, -113), (-1021, -1017, -141, -107), (-1015, -1011, -133, -101),
+    (-1009, -1005, -127, -95), (-1003, -999, -123, -89), (-997, -993, -115, -85), (-991, -987, -109, -77),
+    (-985, -981, -103, -71), (-979, -975, -97, -67), (-973, -969, -91, -61), (-967, -963, -85, -55),
+    (-961, -957, -79, -49), (-955, -951, -73, -43), (-949, -945, -67, -39), (-943, -939, -63, -33),
+    (-937, -933, -57, -29), (-931, -927, -51, -21), (-925, -921, -45, -17), (-919, -915, -39, -11),
+    (-913, -909, -35, -7), (-907, -903, -29, -1), (-901, -897, -23, 3), (-895, -891, -17, 9),
+    (-889, -885, -13, 15), (-883, -879, -7, 19), (-877, -873, -3, 25), (-871, -867, 3, 29),
+    (-865, -861, 7, 35), (-859, -855, 13, 39), (-853, -849, 19, 43), (-847, -843, 23, 49),
+    (-841, -837, 27, 53), (-835, -831, 33, 59), (-829, -825, 37, 63), (-823, -819, 43, 67),
+    (-817, -813, 47, 71), (-811, -807, 51, 77), (-805, -801, 57, 81), (-799, -795, 63, 87),
+    (-793, -789, 67, 91), (-787, -783, 71, 95), (-781, -777, 75, 99), (-775, -771, 81, 105),
+    (-769, -765, 85, 109), (-763, -759, 91, 113), (-757, -753, 95, 117), (-751, -747, 97, 121),
+    (-745, -741, 103, 125), (-739, -735, 107, 131), (-733, -729, 113, 135), (-727, -723, 117, 139),
+    (-721, -717, 121, 143), (-715, -711, 125, 147), (-709, -705, 129, 151), (-703, -699, 133, 155),
+    (-697, -693, 137, 159), (-691, -687, 141, 163), (-685, -681, 147, 167), (-679, -675, 149, 171),
+    (-673, -669, 153, 175), (-667, -663, 157, 179), (-661, -657, 163, 181), (-655, -651, 167, 185),
+    (-649, -645, 171, 191), (-643, -639, 175, 195), (-637, -633, 179, 197), (-631, -627, 183, 201),
+    (-625, -621, 185, 205), (-619, -615, 189, 209), (-613, -609, 193, 213), (-607, -603, 197, 217),
+    (-601, -597, 201, 219), (-595, -591, 205, 223), (-589, -585, 209, 227), (-583, -579, 213, 231),
+    (-577, -573, 215, 235), (-571, -567, 219, 237), (-565, -561, 223, 241), (-559, -555, 227, 245),
+    (-553, -549, 231, 247), (-547, -543, 233, 251), (-541, -537, 237, 255), (-535, -531, 241, 259),
+    (-529, -525, 245, 261), (-523, -519, 249, 265), (-517, -513, 251, 269), (-511, -507, 255, 271),
+    (-505, -501, 257, 275), (-499, -495, 261, 277), (-493, -489, 265, 281), (-487, -483, 267, 285),
+    (-481, -477, 271, 287), (-475, -471, 275, 291), (-469, -465, 277, 293), (-463, -459, 281, 297),
+    (-457, -453, 285, 301), (-451, -447, 287, 303), (-445, -441, 291, 307), (-439, -435, 293, 309),
+    (-433, -429, 297, 313), (-427, -423, 299, 315), (-421, -417, 303, 319), (-415, -411, 307, 321),
+    (-409, -405, 309, 325), (-403, -399, 313, 327), (-397, -393, 315, 329), (-391, -387, 319, 333),
+    (-385, -381, 321, 337), (-379, -375, 325, 339), (-373, -369, 327, 341), (-367, -363, 329, 345),
+    (-361, -357, 333, 347), (-355, -351, 335, 351), (-349, -345, 339, 353), (-343, -339, 341, 355),
+    (-337, -333, 345, 359), (-331, -327, 347, 361), (-325, -321, 351, 365), (-319, -315, 353, 367),
+    (-313, -309, 355, 369), (-307, -303, 359, 373), (-301, -297, 361, 375), (-295, -291, 363, 377),
+    (-289, -285, 367, 379), (-283, -279, 369, 383), (-277, -273, 371, 385), (-271, -267, 375, 389),
+    (-265, -261, 377, 391), (-259, -255, 379, 393), (-253, -249, 383, 395), (-247, -243, 385, 399),
+    (-241, -237, 387, 401), (-235, -231, 389, 403), (-229, -225, 393, 405), (-223, -219, 395, 407),
+    (-217, -213, 397, 409), (-211, -207, 401, 413), (-205, -201, 403, 415), (-199, -195, 405, 417),
+    (-193, -189, 407, 419), (-187, -183, 411, 421), (-181, -177, 413, 423), (-175, -171, 415, 427),
+    (-169, -165, 417, 429), (-163, -159, 421, 431), (-157, -153, 423, 433), (-151, -147, 425, 435),
+    (-145, -141, 427, 437), (-139, -135, 429, 439), (-133, -129, 433, 441), (-127, -123, 435, 445),
+    (-121, -117, 437, 447), (-115, -111, 439, 449), (-109, -105, 441, 451), (-103, -99, 443, 453),
+    (-97, -93, 445, 455), (-91, -87, 447, 457), (-85, -81, 449, 459), (-79, -75, 451, 463),
+    (-73, -69, 453, 465), (-67, -63, 457, 467), (-61, -57, 459, 469), (-55, -51, 461, 471),
+    (-49, -45, 463, 473), (-43, -39, 465, 475), (-37, -33, 467, 477), (-31, -27, 469, 479),
+    (-25, -21, 471, 481), (-19, -15, 473, 483), (-13, -9, 475, 485), (-7, -3, 477, 487),
+    (-1, 3, 479, 489), (5, 9, 481, 491), (11, 15, 483, 493), (17, 21, 485, 495),
+    (23, 27, 487, 497), (29, 33, 489, 499), (35, 39, 491, 499), (41, 45, 493, 501),
+    (47, 51, 495, 503), (53, 57, 497, 505), (59, 63, 499, 507), (65, 69, 501, 509),
+    (71, 75, 503, 511), (77, 81, 505, 513), (83, 87, 507, 515), (89, 93, 509, 517),
+    (95, 99, 511, 519), (101, 105, 513, 521), (107, 111, 515, 521), (113, 117, 515, 523),
+    (119, 123, 517, 525), (125, 129, 519, 527), (131, 135, 521, 529), (137, 141, 523, 531),
+    (143, 147, 525, 531), (149, 153, 527, 533), (155, 159, 529, 535), (161, 165, 531, 537),
+    (167, 171, 533, 539), (173, 177, 533, 541), (179, 183, 535, 543), (185, 189, 537, 543),
+    (191, 195, 539, 545), (197, 201, 541, 547), (203, 207, 543, 549), (209, 213, 543, 551),
+    (215, 219, 545, 551), (221, 225, 547, 553), (227, 231, 549, 555), (233, 237, 551, 557),
+    (239, 243, 553, 559), (245, 249, 553, 559), (251, 255, 555, 561), (257, 261, 557, 563),
+    (263, 267, 559, 565), (269, 273, 559, 565), (275, 279, 561, 567), (281, 285, 563, 569),
+    (287, 291, 565, 571), (293, 297, 567, 573), (299, 303, 567, 573), (305, 309, 569, 575),
+    (311, 315, 569, 577), (317, 321, 571, 579), (323, 327, 573, 579), (329, 333, 575, 581),
+    (335, 339, 575, 583), (341, 345, 577, 583), (347, 351, 579, 585), (353, 357, 581, 587),
+    (359, 363, 581, 589), (365, 369, 583, 589), (371, 375, 585, 591), (377, 381, 587, 593),
+    (383, 387, 587, 593), (389, 393, 589, 595), (395, 399, 591, 597), (401, 405, 591, 597),
+    (407, 411, 593, 599), (413, 417, 595, 601), (419, 423, 595, 601), (425, 429, 597, 603),
+    (431, 435, 599, 605), (437, 441, 599, 605), (443, 447, 601, 607), (449, 453, 603, 607),
+    (455, 459, 603, 609), (461, 465, 605, 611), (467, 471, 607, 611), (473, 477, 607, 613),
+    (479, 483, 609, 615), (485, 489, 611, 615), (491, 495, 611, 617), (497, 501, 613, 617),
+    (503, 507, 615, 619), (509, 513, 615, 621), (515, 519, 617, 621), (521, 525, 617, 623),
+    (527, 531, 619, 623), (533, 537, 621, 625), (539, 543, 621, 625), (545, 549, 623, 627),
+    (551, 555, 625, 629), (557, 561, 625, 629), (563, 567, 627, 631), (569, 573, 627, 631),
+    (575, 579, 629, 633), (581, 585, 629, 635), (587, 591, 631, 635), (593, 597, 633, 637),
+    (599, 603, 633, 637), (605, 609, 635, 639), (611, 615, 635, 639), (617, 621, 637, 641),
+    (623, 627, 637, 641), (629, 633, 639, 643), (635, 639, 641, 645), (641, 645, 641, 645),
+    (647, 651, 643, 647), (653, 657, 643, 647), (659, 663, 645, 649), (665, 669, 645, 649),
+    (671, 675, 647, 651), (677, 681, 647, 651), (683, 687, 649, 653), (689, 693, 649, 653),
+    (695, 699, 651, 655), (701, 705, 651, 655), (707, 711, 653, 657), (713, 717, 655, 657),
+    (719, 723, 655, 659), (725, 729, 657, 659), (731, 735, 657, 661), (737, 741, 659, 661),
+    (743, 747, 659, 663), (749, 753, 661, 663), (755, 759, 661, 665), (761, 765, 663, 665),
+    (767, 771, 663, 665), (773, 777, 663, 667), (779, 783, 665, 667), (785, 789, 665, 669),
+    (791, 795, 667, 669), (797, 801, 667, 671), (803, 807, 669, 671), (809, 813, 669, 673),
+    (815, 819, 671, 673), (821, 825, 671, 675), (827, 831, 673, 675), (833, 837, 673, 677),
+    (839, 843, 675, 677), (845, 849, 675, 677), (851, 855, 675, 679), (857, 861, 677, 679),
+    (863, 867, 677, 681), (869, 873, 679, 681), (875, 879, 679, 683), (881, 885, 681, 683),
+    (887, 891, 681, 683), (893, 897, 681, 685), (899, 903, 683, 685), (905, 909, 683, 687),
+    (911, 915, 685, 687), (917, 921, 685, 689), (923, 927, 685, 689), (929, 933, 687, 691),
+    (935, 939, 687, 691), (941, 945, 689, 691), (947, 951, 689, 693), (953, 957, 689, 693),
+    (959, 963, 691, 695), (965, 969, 691, 695), (971, 975, 691, 695), (977, 981, 693, 697),
+    (983, 987, 693, 697), (989, 993, 695, 697), (995, 999, 695, 699), (1001, 1005, 697, 699),
+    (1007, 1011, 697, 701), (1013, 1017, 697, 701), (1019, 1023, 699, 701), (1025, 1029, 699, 703),
+    (1031, 1035, 699, 703), (1037, 1041, 701, 703), (1043, 1047, 701, 705), (1049, 1053, 701, 705),
+    (1055, 1059, 703, 707), (1061, 1065, 703, 707), (1067, 1071, 703, 707), (1073, 1077, 705, 709),
+    (1079, 1083, 705, 709), (1085, 1089, 707, 709), (1091, 1095, 707, 711), (1097, 1101, 707, 711),
+    (1103, 1107, 709, 711), (1109, 1113, 709, 713), (1115, 1119, 709, 713), (1121, 1125, 711, 713),
+    (1127, 1131, 711, 715), (1133, 1137, 711, 715), (1139, 1143, 713, 715), (1145, 1149, 713, 717),
+    (1151, 1155, 713, 717), (1157, 1161, 715, 717), (1163, 1167, 715, 719), (1169, 1173, 715, 719),
+    (1175, 1179, 717, 719), (1181, 1185, 717, 721), (1187, 1191, 717, 721), (1193, 1197, 717, 721),
+    (1199, 1203, 719, 721), (1205, 1209, 719, 723), (1211, 1215, 721, 723), (1217, 1221, 721, 723),
+    (1223, 1227, 721, 725), (1229, 1233, 723, 725), (1235, 1239, 723, 725), (1241, 1245, 723, 727),
+    (1247, 1251, 723, 727), (1253, 1257, 725, 727), (1259, 1263, 725, 727), (1265, 1269, 727, 727),
+)
+
+
+def build_immler_trapping_region():
+    """
+    Construct exact dyadic interval bounds for Immler's 400 upper trapping-region rectangles
+    N_+ and rigorously bracket the exact linear eigenbasis transformation (x, y) -> (X0, X1)
+    from classical Lorenz coordinates to Immler's AFP `Lorenz_Approximation` coordinates:
+        x = X0 + X1,   y = K2 * X0 + K3 * X1,   z = X2,
+    where K2 = (9 + sqrt(1201)) / 20 and K3 = (9 - sqrt(1201)) / 20.
+    """
+    assert len(IMMLER_COARSE_RECTS) == 400
+    rx_lo = np.array([(x0 - 1) / 256.0 for (x0, x1, y0, y1) in IMMLER_COARSE_RECTS], dtype=np.float64)
+    rx_hi = np.array([(x1 + 1) / 256.0 for (x0, x1, y0, y1) in IMMLER_COARSE_RECTS], dtype=np.float64)
+    ry_lo = np.array([(y0 - 1) / 256.0 for (x0, x1, y0, y1) in IMMLER_COARSE_RECTS], dtype=np.float64)
+    ry_hi = np.array([(y1 + 1) / 256.0 for (x0, x1, y0, y1) in IMMLER_COARSE_RECTS], dtype=np.float64)
+    # Verify exact zero-gap contiguity of the 400 X0-strips tiling [rx_lo[0], rx_hi[-1]].
+    for k in range(len(IMMLER_COARSE_RECTS) - 1):
+        assert rx_lo[k] < rx_hi[k] and ry_lo[k] < ry_hi[k]
+        assert rx_hi[k] == rx_lo[k + 1], f"Immler strip gap at index {k}"
+    assert rx_lo[-1] < rx_hi[-1] and ry_lo[-1] < ry_hi[-1]
+
+    # Exact 50-digit mpmath.iv computation of the inverse eigenbasis matrix:
+    #   X0 = c00 * x + c01 * y,   X1 = c10 * x + c11 * y
+    mp.iv.dps = 50
+    temp_iv = mp.iv.sqrt(mp.iv.mpf(1201))
+    k2_iv = (mp.iv.mpf(9) + temp_iv) / mp.iv.mpf(20)
+    k3_iv = (mp.iv.mpf(9) - temp_iv) / mp.iv.mpf(20)
+    c00_iv = mp.iv.mpf(1) / mp.iv.mpf(2) - mp.iv.mpf(9) / (mp.iv.mpf(2) * temp_iv)
+    c01_iv = mp.iv.mpf(10) / temp_iv
+    c10_iv = mp.iv.mpf(1) / mp.iv.mpf(2) + mp.iv.mpf(9) / (mp.iv.mpf(2) * temp_iv)
+    c11_iv = -mp.iv.mpf(10) / temp_iv
+    # Verify exact matrix inversion M * M^-1 = I in 50-digit mpmath.iv.
+    assert mp.iv.mpf(1) in (c00_iv + c10_iv)
+    assert mp.iv.mpf(0) in (c01_iv + c11_iv)
+    assert mp.iv.mpf(0) in (k2_iv * c00_iv + k3_iv * c10_iv)
+    assert mp.iv.mpf(1) in (k2_iv * c01_iv + k3_iv * c11_iv)
+
+    def to_f64_iv(z):
+        lo = math.nextafter(float(z.a), -math.inf)
+        hi = math.nextafter(float(z.b), math.inf)
+        assert mp.iv.mpf(lo) <= z.a and z.b <= mp.iv.mpf(hi)
+        return lo, hi
+
+    immler_mat = (to_f64_iv(c00_iv), to_f64_iv(c01_iv), to_f64_iv(c10_iv), to_f64_iv(c11_iv))
+    return rx_lo, rx_hi, ry_lo, ry_hi, immler_mat
+
+
+def check_box_in_immler_upper(X0_lo, X0_hi, X1_lo, X1_hi, rx_lo, rx_hi, ry_lo, ry_hi):
+    """
+    Rigorous check that the closed box [X0_lo, X0_hi] x [X1_lo, X1_hi] lies strictly
+    inside Immler's 400-rectangle upper trapping region N_+.
+    Since the 400 strips tile [rx_lo[0], rx_hi[-1]] contiguously with zero gaps,
+    every point (X0, X1) in the box lies in some strip k with rx_hi[k] >= X0_lo and
+    rx_lo[k] <= X0_hi; checking ry_lo[k] <= X1_lo and X1_hi <= ry_hi[k] for all such
+    overlapping strips certifies [X0_lo, X0_hi] x [X1_lo, X1_hi] subset N_+.
+    """
+    if not (rx_lo[0] <= X0_lo <= X0_hi <= rx_hi[-1]):
+        return False
+    ov = (rx_hi >= X0_lo) & (rx_lo <= X0_hi)
+    if not np.any(ov):
+        return False
+    return bool(np.all((X1_lo >= ry_lo[ov]) & (X1_hi <= ry_hi[ov])))
+
+
+def find_largest_scc(adj):
+    """
+    Compute the directed reachability matrix of `adj` and return the unique largest
+    nontrivial strongly connected component (SCC), verifying strong connectivity.
+    """
+    K = adj.shape[0]
+    reach = (adj > 0).astype(np.int32)
+    for _ in range(K):
+        reach = ((reach + (reach @ adj)) > 0).astype(np.int32)
+    seen = set()
+    sccs = []
+    for i in range(K):
+        if i in seen:
+            continue
+        comp = [j for j in range(K) if (j == i) or (reach[i, j] and reach[j, i])]
+        for j in comp:
+            seen.add(j)
+        sccs.append(comp)
+    nontrivial = [c for c in sccs if len(c) >= 2]
+    assert len(nontrivial) == 1, f"Expected unique nontrivial SCC, got {nontrivial}"
+    scc = sorted(nontrivial[0])
+    # Explicitly verify strong connectivity on scc: every vertex reaches every other vertex.
+    for a in scc:
+        for b in scc:
+            assert reach[a, b] == 1, f"SCC verification failed: {a} cannot reach {b}"
+    return scc
 
 
 def eval_cubic(x):
@@ -371,7 +575,7 @@ def lohner_step_full(xc, Q, r0, r1, dt, order=10):
     return xc_new, Q_new, down(nr0 - pad[None, :]), up(nr1 + pad[None, :]), DP0, DP1, bx0, bx1, by0, by1, bz0, bz1
 
 
-def validated_return_proj(xc_init, Q_init, r0_init, r1_init, dt=0.005, order=10):
+def validated_return_proj(xc_init, Q_init, r0_init, r1_init, dt=0.005, order=10, immler_mat=None):
     """
     Validated Lohner QR first-return map to Sigma = {z = 27} with flow-projected
     Mean-Value-Theorem section intersection and exact Liouville-Frobenius mu_lo.
@@ -400,6 +604,10 @@ def validated_return_proj(xc_init, Q_init, r0_init, r1_init, dt=0.005, order=10)
     u_hi = np.zeros(N)
     v_lo = np.zeros(N)
     v_hi = np.zeros(N)
+    X0_lo = np.zeros(N)
+    X0_hi = np.zeros(N)
+    X1_lo = np.zeros(N)
+    X1_hi = np.zeros(N)
     tau_hi = np.zeros(N)
     frob_hi_acc = np.zeros(N)
     dz_end_max_acc = np.zeros(N)
@@ -477,6 +685,10 @@ def validated_return_proj(xc_init, Q_init, r0_init, r1_init, dt=0.005, order=10)
             loc_u1 = np.full(len(h_idx), -np.inf)
             loc_v0 = np.full(len(h_idx), np.inf)
             loc_v1 = np.full(len(h_idx), -np.inf)
+            loc_X0_0 = np.full(len(h_idx), np.inf)
+            loc_X0_1 = np.full(len(h_idx), -np.inf)
+            loc_X1_0 = np.full(len(h_idx), np.inf)
+            loc_X1_1 = np.full(len(h_idx), -np.inf)
             loc_thi = np.full(len(h_idx), -np.inf)
             loc_frob = np.zeros(len(h_idx))
             loc_dzmax = np.zeros(len(h_idx))
@@ -531,6 +743,27 @@ def validated_return_proj(xc_init, Q_init, r0_init, r1_init, dt=0.005, order=10)
                     u_tot0, u_tot1 = iadd(ump0, ump1, ud0, ud1)
                     loc_u0[gi2] = np.minimum(loc_u0[gi2], np.where(w_sgn > 0, u_tot0, -u_tot1))
                     loc_u1[gi2] = np.maximum(loc_u1[gi2], np.where(w_sgn > 0, u_tot1, -u_tot0))
+
+                    if immler_mat is not None:
+                        (c00_0, c00_1), (c01_0, c01_1), (c10_0, c10_1), (c11_0, c11_1) = immler_mat
+                        for (ca0, ca1, cb0, cb1, loc_a, loc_b) in (
+                            (c00_0, c00_1, c01_0, c01_1, loc_X0_0, loc_X0_1),
+                            (c10_0, c10_1, c11_0, c11_1, loc_X1_0, loc_X1_1),
+                        ):
+                            gL0, gL1 = iadd(*imul(ca0, ca1, gx0, gx1), *imul(cb0, cb1, gy0, gy1))
+                            ld0 = np.zeros(len(oi))
+                            ld1 = np.zeros(len(oi))
+                            for jj in range(3):
+                                ql0, ql1 = iadd(
+                                    *imul(ca0, ca1, q_cur[0, jj], q_cur[0, jj]),
+                                    *imul(cb0, cb1, q_cur[1, jj], q_cur[1, jj]),
+                                )
+                                cl0, cl1 = isub(ql0, ql1, *imul(gL0, gL1, q_cur[2, jj], q_cur[2, jj]))
+                                ld0, ld1 = iadd(ld0, ld1, *imul(cl0, cl1, ru0[jj], ru1[jj]))
+                            lmp0, lmp1 = iadd(*imul(ca0, ca1, xmp0, xmp1), *imul(cb0, cb1, ymp0, ymp1))
+                            lt0, lt1 = iadd(lmp0, lmp1, ld0, ld1)
+                            loc_a[gi2] = np.minimum(loc_a[gi2], np.where(w_sgn > 0, lt0, -lt1))
+                            loc_b[gi2] = np.maximum(loc_b[gi2], np.where(w_sgn > 0, lt1, -lt0))
 
                     xmp_c0 = np.where(w_sgn > 0, xmp0, -xmp1)
                     xmp_c1 = np.where(w_sgn > 0, xmp1, -xmp0)
@@ -609,6 +842,10 @@ def validated_return_proj(xc_init, Q_init, r0_init, r1_init, dt=0.005, order=10)
             u_hi[g_idx] = loc_u1
             v_lo[g_idx] = loc_v0
             v_hi[g_idx] = loc_v1
+            X0_lo[g_idx] = loc_X0_0
+            X0_hi[g_idx] = loc_X0_1
+            X1_lo[g_idx] = loc_X1_0
+            X1_hi[g_idx] = loc_X1_1
             tau_hi[g_idx] = loc_thi
             frob_hi_acc[g_idx] = loc_frob
             dz_end_max_acc[g_idx] = loc_dzmax
@@ -638,7 +875,7 @@ def validated_return_proj(xc_init, Q_init, r0_init, r1_init, dt=0.005, order=10)
         )
         assert val.a > 0
         mu_lo_iv.append(val.a)
-    return u_lo, u_hi, v_lo, v_hi, mu_lo_iv
+    return u_lo, u_hi, v_lo, v_hi, mu_lo_iv, X0_lo, X0_hi, X1_lo, X1_hi
 
 
 def verify_cover_geometry(Q_es, es_norm, s_box, u0, u1):
@@ -762,7 +999,11 @@ def main():
     Q_e = np.broadcast_to(Q_es[:, :, None], (3, 3, Ne)).copy()
     r0_e = np.vstack([np.array(er1_0), np.array(er2_0), np.zeros(Ne)])
     r1_e = np.vstack([np.array(er1_1), np.array(er2_1), np.zeros(Ne)])
-    e_ulo, e_uhi, e_vlo, e_vhi, _ = validated_return_proj(xc_e, Q_e, r0_e, r1_e, dt=0.005, order=10)
+    rx_lo, rx_hi, ry_lo, ry_hi, immler_mat = build_immler_trapping_region()
+
+    e_ulo, e_uhi, e_vlo, e_vhi, _, _, _, _, _ = validated_return_proj(
+        xc_e, Q_e, r0_e, r1_e, dt=0.005, order=10
+    )
     assert np.all(np.maximum(np.abs(e_vlo), np.abs(e_vhi)) < HV), "Edge v-band containment failed"
 
     edge_ulo = np.full((K, 2), np.inf)
@@ -771,7 +1012,7 @@ def main():
         edge_ulo[i, side] = min(edge_ulo[i, side], e_ulo[idx])
         edge_uhi[i, side] = max(edge_uhi[i, side], e_uhi[idx])
 
-    # Build strict horizontal covering adjacency matrix.
+    # Build strict horizontal covering adjacency matrix and extract + verify the active SCC.
     adj = np.zeros((K, K), dtype=np.int32)
     for i in range(K):
         for j, (uja, ujb) in enumerate(BINS):
@@ -780,14 +1021,19 @@ def main():
             ):
                 adj[i, j] = 1
     assert int(adj.sum()) >= 28, f"Too few strict covering edges: {adj.sum()}"
+    scc = find_largest_scc(adj)
+    scc_set = set(scc)
+    K_scc = len(scc)
 
-    # 3. Validate interior of all active bins with adaptive refinement until 100% pass |v| < HV!
+    # 3. Validate interior of all SCC bins with adaptive refinement until 100% pass BOTH:
+    #    (a) strict |v(T(p))| < HV = 1/16, AND
+    #    (b) strict inclusion T(B_i) subset N_+ inside Immler's 400-rectangle upper trapping region!
+    #    By Lorenz symmetry S, this certifies R(B_SCC) subset N = N_+ union N_-.
     s_box = 0.026
     u_c_approx = 0.22
     pending = []  # list of (bin_i, u0, u1)
-    for i, (ua, ub) in enumerate(BINS):
-        if adj[i].sum() == 0:
-            continue
+    for i in scc:
+        ua, ub = BINS[i]
         dist_c = min(abs(ua - u_c_approx), abs(ub - u_c_approx))
         du_t = 0.020 if dist_c < 2.5 else (0.032 if dist_c < 6.0 else 0.050)
         nu = max(4, int(math.ceil((ub - ua) / du_t)))
@@ -800,7 +1046,7 @@ def main():
     for ref_pass in range(6):
         if not pending:
             break
-        ix_c, iy_c, ir1_0, ir1_1, ir2_0, ir2_1, meta = [], [], [], [], [], [], []
+        ix_c, iy_c, ir1_0, ir1_1, ir2_0, ir2_1 = [], [], [], [], [], []
         for (bi, u0, u1) in pending:
             xm, ym, r2_hi = verify_cover_geometry(Q_es, es_norm, s_box, u0, u1)
             for s_lo, s_hi in ((-s_box, 0.0), (0.0, s_box)):
@@ -812,14 +1058,13 @@ def main():
                 ir1_1.append(up(sr * up(es_norm)))
                 ir2_0.append(-r2_hi)
                 ir2_1.append(r2_hi)
-                meta.append((bi, u0, u1))
         Ni = len(ix_c)
         xc_i = np.vstack([np.array(ix_c), np.array(iy_c), np.full(Ni, 27.0)])
         Q_i = np.broadcast_to(Q_es[:, :, None], (3, 3, Ni)).copy()
         r0_i = np.vstack([np.array(ir1_0), np.array(ir2_0), np.zeros(Ni)])
         r1_i = np.vstack([np.array(ir1_1), np.array(ir2_1), np.zeros(Ni)])
-        i_ulo, i_uhi, i_vlo, i_vhi, i_mulo = validated_return_proj(
-            xc_i, Q_i, r0_i, r1_i, dt=0.005, order=10
+        i_ulo, i_uhi, i_vlo, i_vhi, i_mulo, i_X0_0, i_X0_1, i_X1_0, i_X1_1 = validated_return_proj(
+            xc_i, Q_i, r0_i, r1_i, dt=0.005, order=10, immler_mat=immler_mat
         )
         v_abs = np.maximum(np.abs(i_vlo), np.abs(i_vhi))
         # Group by the 2 s-strips of each (bi, u0, u1) slice
@@ -828,23 +1073,30 @@ def main():
             k0 = 2 * slice_idx
             k1 = k0 + 1
             bi, u0, u1 = pending[slice_idx]
-            if v_abs[k0] < HV and v_abs[k1] < HV:
+            in_immler = (
+                check_box_in_immler_upper(i_X0_0[k0], i_X0_1[k0], i_X1_0[k0], i_X1_1[k0], rx_lo, rx_hi, ry_lo, ry_hi)
+                and check_box_in_immler_upper(i_X0_0[k1], i_X0_1[k1], i_X1_0[k1], i_X1_1[k1], rx_lo, rx_hi, ry_lo, ry_hi)
+            )
+            if v_abs[k0] < HV and v_abs[k1] < HV and in_immler:
                 cert_records.append((bi, min(i_ulo[k0], i_ulo[k1]), max(i_uhi[k0], i_uhi[k1]), min(i_mulo[k0], i_mulo[k1])))
             else:
                 um = 0.5 * (u0 + u1)
                 next_pending.append((bi, u0, um))
                 next_pending.append((bi, um, u1))
         pending = next_pending
-    assert not pending, f"{len(pending)} interior slices failed strict |v| < HV after refinement"
+    assert not pending, f"{len(pending)} interior slices failed strict |v| < HV or Immler N_+ inclusion"
 
-    # 4. Compute exact 50-digit mpmath.iv edge-specific mu_{ij} and certify rho(M(s_0)) > 1 + 1e-4!
+    # 4. Compute exact 50-digit mpmath.iv edge-specific mu_{ij} on the irreducible SCC submatrix
+    #    and certify rho(M_SCC(s_0)) >= 1 + 1e-4 via Collatz-Wielandt!
     mp.iv.dps = 50
-    mu_edge_iv = [[None] * K for _ in range(K)]
-    mu_edge_f = np.zeros((K, K), dtype=np.float64)
-    for i in range(K):
-        for j in range(K):
+    mu_edge_iv = [[None] * K_scc for _ in range(K_scc)]
+    mu_edge_f = np.zeros((K_scc, K_scc), dtype=np.float64)
+    adj_scc = np.zeros((K_scc, K_scc), dtype=np.int32)
+    for ri, i in enumerate(scc):
+        for rj, j in enumerate(scc):
             if adj[i, j] == 0:
                 continue
+            adj_scc[ri, rj] = 1
             uja, ujb = BINS[j]
             best_mu = None
             cnt_ov = 0
@@ -856,32 +1108,32 @@ def main():
                     if best_mu is None or mu_b < best_mu:
                         best_mu = mu_b
             assert cnt_ov > 0 and best_mu is not None and best_mu > 0
-            mu_edge_iv[i][j] = best_mu
-            mu_edge_f[i, j] = float(best_mu)
+            mu_edge_iv[ri][rj] = best_mu
+            mu_edge_f[ri, rj] = float(best_mu)
 
-    # Compute untrusted float64 Perron eigenvector candidate v > 0 on the active SCC.
+    # Compute untrusted float64 Perron eigenvector candidate v > 0 on the irreducible SCC.
     s0_f = (P_L - 2 * Q_L) / Q_L
-    M_f = np.where(adj > 0, mu_edge_f ** s0_f, 0.0)
-    vec = np.ones(K, dtype=np.float64)
+    M_f = np.where(adj_scc > 0, mu_edge_f ** s0_f, 0.0)
+    vec = np.ones(K_scc, dtype=np.float64)
     for _ in range(200):
         nv = M_f @ vec
         s_sum = float(np.sum(nv))
         assert s_sum > 0.0
         vec = nv / s_sum
-    assert np.all(vec > 0.0), "Perron vector not strictly positive on all K bins"
+    assert np.all(vec > 0.0), "Perron vector not strictly positive on active SCC"
 
-    # Rigorous 50-digit mpmath.iv Collatz-Wielandt certification with strict (1 + 1e-4) margin
-    # (absorbing any sufficiently small uniform-continuity co-Lipschitz loss delta > 0!).
+    # Rigorous 50-digit mpmath.iv Collatz-Wielandt certification on the irreducible SCC
+    # with strict (1 + 1e-4) margin (absorbing any sufficiently small co-Lipschitz loss delta > 0).
     s0_iv = mp.iv.mpf(P_L - 2 * Q_L) / mp.iv.mpf(Q_L)
     margin_iv = mp.iv.mpf(1) + mp.iv.mpf(1) / mp.iv.mpf(10000)
     v_iv = [mp.iv.mpf(float(x)) for x in vec]
-    for i in range(K):
+    for ri in range(K_scc):
         row_sum = mp.iv.mpf(0)
-        for j in range(K):
-            if adj[i, j] > 0:
-                row_sum += (mp.iv.mpf(mu_edge_iv[i][j]) ** s0_iv) * v_iv[j]
-        rhs_iv = margin_iv * v_iv[i]
-        assert row_sum.a >= rhs_iv.b, f"Collatz-Wielandt strict check failed at bin {i}: {row_sum.a} < {rhs_iv.b}"
+        for rj in range(K_scc):
+            if adj_scc[ri, rj] > 0:
+                row_sum += (mp.iv.mpf(mu_edge_iv[ri][rj]) ** s0_iv) * v_iv[rj]
+        rhs_iv = margin_iv * v_iv[ri]
+        assert row_sum.a >= rhs_iv.b, f"Collatz-Wielandt strict check failed at SCC bin {scc[ri]}: {row_sum.a} < {rhs_iv.b}"
 
     # 5. Verify Leonov (2002) upper bound in 50-digit mpmath.iv.
     verify_upper_bound_leonov()
