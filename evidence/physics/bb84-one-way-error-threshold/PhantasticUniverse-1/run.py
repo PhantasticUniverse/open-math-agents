@@ -378,7 +378,7 @@ def certify_Q12_lower_bound(k, p_num, p_den, w_int, r_min, r_max, m_rank=18, sv_
             Z_iv_mat = [[col_iv[c] * Y_iv[c][a] for a in range(m_cols)] for c in range(dim)]
             max_z = max(float(abs(_iv_mid_mpf(Z_iv_mat[c][a]))) for c in range(dim) for a in range(m_cols))
             if max_z == 0.0:
-                return [[mp.iv.mpf(0)] * m_cols for _ in range(dim)]
+                raise RuntimeError("Degenerate zero witness matrix encountered in _certified_K_times_Z")
             e_shift = shift_bits - int(math.floor(math.log2(max_z)))
             sc = mp.iv.mpf(2) ** e_shift
             inv_sc = mp.iv.mpf(2) ** (-e_shift)
