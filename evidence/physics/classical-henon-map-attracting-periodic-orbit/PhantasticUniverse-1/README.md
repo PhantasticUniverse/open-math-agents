@@ -15,7 +15,7 @@ with constant Jacobian determinant $\det DH(x, y) = -b = -0.3$. Hénon's closed 
 
 A periodic orbit $\{z_0, H(z_0), \dots, H^{p-1}(z_0)\} \subset Q$ of least period $p$ is *attracting* (a *sink*) if the spectral radius of $DH^p(z_0)$ is strictly less than $1$. Galias and Tucker (2014, 2015) proved the existence of sinks at parameter values extremely close to $(1.4, 0.3)$ and conjectured that the classical Hénon attractor may itself be a high-period sink. Because finite-period exhaustive enumeration cannot establish exclusion at all periods, the checkable quantity is $1 / p^* \in [0, 1/(N+1)]$, where $p^*$ is the minimal period of any sink in $Q$ ($p^* = \infty$ if none exists).
 
-Galias (2001) rigorously located all periodic orbits up to period $30$ via interval methods; the problem's progress threshold requires either a certified sink or rigorous exclusion up to $N \ge 32$. Our zero-trust verifier exhaustively excludes every attracting periodic orbit in $Q$ up to **$N = 37$**, certifying $1/p^* \in [0, 1/38]$ in **230.5 seconds** on a single core (`383 MB` peak memory footprint).
+Galias (2001) rigorously located all periodic orbits up to period $30$ via interval methods; the problem's progress threshold requires either a certified sink or rigorous exclusion up to $N \ge 32$. Our zero-trust verifier exhaustively excludes every attracting periodic orbit in $Q$ up to **$N = 37$**, certifying $1/p^* \in [0, 1/38]$ in **253.2 s** wall time (`2.44 GiB` peak RSS on commit `dcf068e`).
 
 ---
 
@@ -30,7 +30,7 @@ Assigning a binary sign symbol $s_k = -1$ when $x_k \le 0$ and $s_k = +1$ when $
 - **Periods $1 \le p \le 14$:** All $2^p$ sign words are checked directly without symbolic pruning.
 - **Periods $15 \le p \le 19$ ($L = 14$ SFT) and $20 \le p \le 37$ ($L = 20$ SFT, $29{,}954$ states):** Using outward-rounded interval contraction on finite words of length $L$ via the three exact necessary relations
   $$x_{k+1} = 1 + b x_{k-1} - a x_k^2, \qquad x_{k-1} = \frac{x_{k+1} - 1 + a x_k^2}{b}, \qquad x_k^2 = \frac{1 + b x_{k-1} - x_{k+1}}{a},$$
-  we construct the complete set of admissible length-$L$ words along with rigorous enclosures $[\text{sft\_lo}(w), \text{sft\_hi}(w)]$ of each word's central coordinate $x_{\lfloor L/2 \rfloor}$.
+  we construct a rigorously constructed superset of all admissible length-$L$ words along with rigorous enclosures $[\text{sft\_lo}(w), \text{sft\_hi}(w)]$ of each word's central coordinate $x_{\lfloor L/2 \rfloor}$.
 - Every periodic sign sequence of period $p \ge L$ has a cyclic shift whose leading length-$L$ prefix has the minimum integer code among all $p$ circular length-$L$ windows. Our vectorized generator enumerates every SFT path of length $p$ whose every circular length-$L$ window (including all $L - 1$ wrap-around windows) has state index $\ge \text{start\_state}$, guaranteeing 100% coverage of all admissible periodic orbits up to cyclic shift while initializing every coordinate directly from the precomputed SFT enclosure.
 
 ### Step 3: Exact Centered-Quadratic Krawczyk Operator with $O(p^2)$ Residuals
@@ -46,7 +46,7 @@ $$|\mathrm{tr}(M)| < 1 + (-b)^p.$$
 Whenever the outward-rounded interval enclosure $[\mathrm{tr}_{\mathrm{lo}}, \mathrm{tr}_{\mathrm{hi}}]$ of $\mathrm{tr}(DH^p)$ over a box satisfies $\mathrm{tr}_{\mathrm{lo}} > 1 + (-b)^p$ or $\mathrm{tr}_{\mathrm{hi}} < -(1 + (-b)^p)$, no point in that box can be an attracting periodic orbit.
 
 ### Outward Rounding, Rounded Midpoints & Fail-Closed Handling
-Exact outer float64 brackets `A_LO <= 7/5 <= A_HI`, `B_LO <= 3/10 <= B_HI`, and `TWOA_LO <= 14/5 <= TWOA_HI` are verified at startup via `fractions.Fraction`. Every floating-point operation is conservatively outward-rounded via `down(x) = x - (1e-15 * |x| + 1e-300)` and `up(x) = x + (1e-15 * |x| + 1e-300)`, strictly dominating IEEE-754 round-to-nearest-even error ($2^{-53}|x| + 2^{-1074}$) across all finite normal and subnormal `float64` values. Centered-interval radii account explicitly for midpoint rounding via $r = \max(\mathrm{up}(m - l), \mathrm{up}(h - m))$ (and identically for `Fm_rad`), all $p$-term dot products include the conservative Higham factor $g_p = 1 + (p + 4) \cdot 2.5 \times 10^{-16}$, and `cq_krawczyk` is strictly **fail-closed** (any non-finite intermediate value preserves the candidate box $[l, h]$ unchanged rather than discarding it).
+Exact outer float64 brackets `A_LO <= 7/5 <= A_HI`, `B_LO <= 3/10 <= B_HI`, and `TWOA_LO <= 14/5 <= TWOA_HI` are verified at startup via `fractions.Fraction`. Every floating-point operation is conservatively outward-rounded via `down(x) = x - (1e-15 * |x| + 1e-300)` and `up(x) = x + (1e-15 * |x| + 1e-300)`, strictly dominating IEEE-754 round-to-nearest-even error ($2^{-53}|x| + 2^{-1074}$) across all finite normal and subnormal `float64` values. Centered-interval radii account explicitly for midpoint rounding via $r = \max(\mathrm{up}(m - l), \mathrm{up}(h - m))$ (and identically for `Fm_rad`), all $p$-term dot products include the conservative Higham factor $g_p = 1 + (p + 4) \cdot 2.5 \times 10^{-16}$, and `cq_krawczyk` is **fail-closed** on its final Krawczyk center and radius (explicitly checking both with `np.isfinite` and preserving the candidate box $[l, h]$ unchanged rather than discarding it if any non-finite value occurs).
 
 ---
 
@@ -64,8 +64,8 @@ Exact outer float64 brackets `A_LO <= 7/5 <= A_HI`, `B_LO <= 3/10 <= B_HI`, and 
 
 ## 4. Verification & Audit Summary
 
-- **Independent 1-core execution (`python3 -I run.py` with `VECLIB_MAXIMUM_THREADS=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1`):** Exited `0`, emitted `{"interval": ["0", "1/38"]}` in **230.51 s** wall time (`383.3 MB` peak memory footprint).
-- **Official checker (`tools/physics_evidence_check.py`):** `0` errors (`ACCEPTED`), zero data blobs (`run.py` is `18,399` bytes of pure Python + NumPy).
+- **Independent execution on frozen commit `dcf068e` (`python3 -I run.py`):** Exited `0`, emitted `{"interval": ["0", "1/38"]}` in **253.24 s** wall time (`162.35 s` user, `86.88 s` sys; `2,622,734,336` bytes ≈ `2.44 GiB` peak RSS via `/usr/bin/time -l`).
+- **Official checker (`tools/physics_evidence_check.py`):** `0` errors (`ACCEPTED`), zero data blobs (`run.py` is `18,817` bytes of pure Python + NumPy).
 - **Blind fault-injection audit (2/2 caught):**
   1. Substituting $a = 3/10, b = 3/10$ (where the Hénon map has a genuine period-1 sink at $x_+ = 1.0$ with $|\mathrm{tr}| = 0.6 < 0.7 = 1 - b$) triggers `AssertionError: Unresolved sink candidates remaining: 1`, cleanly isolating the true sink.
   2. Corrupting `A_HI` below $7/5$ triggers the startup `Fraction` bracket assertion.
