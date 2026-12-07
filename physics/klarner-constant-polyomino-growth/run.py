@@ -2,14 +2,14 @@
 r"""Certified enclosure for Klarner's constant (growth constant of fixed polyominoes).
 
 Proves the certified interval:
-    lambda in [4.00253, 4.2485]
+    lambda in [4.00253, 4.243]
 
 Lower endpoint (4.00253):
     Refereed theorem of Barequet, Rote & Shalah (ESA 2015, LNCS 9294, 83-94;
     Commun. ACM 59(7) (2016) 88-95): lambda > 4.00253.
 
-Upper endpoint (4.2485):
-    Constructs a closed finite system of 818,061 D_4-canonicalized marked-site
+Upper endpoint (4.243):
+    Constructs a closed finite system of 1,517,663 D_4-canonicalized marked-site
     and barrier states (S, F) on Z^2 (size <= 5, Manhattan diameter <= 4,
     reachability BFS barrier depth <= 8) using:
       1. Exact pivot deletion with immediate closed-mark removal (Lemma 1),
@@ -17,7 +17,7 @@ Upper endpoint (4.2485):
          proximity-maximizing group formation and descending group-size ordering,
       3. Reachability-based barrier truncation and D_4 isometry relaxation (Lemma 3),
       4. Exact arbitrary-precision Python integer verification of a finite
-         nonnegative supersolution at z = 1 / 4.2485 = 2000 / 8497 (Lemma 4).
+         nonnegative supersolution at z = 1 / 4.243 = 1000 / 4243 (Lemma 4).
     Also verifies that the formal power series of the root state dominates the
     known fixed polyomino counts A(1..8) = (1, 2, 6, 19, 63, 216, 760, 2725).
 
@@ -25,12 +25,13 @@ Dependencies: Python 3 stdlib, numpy.
 """
 
 from fractions import Fraction
+import gc
 import json
 import numpy as np
 
 
 LOWER_STR = "4.00253"
-UPPER_STR = "4.2485"
+UPPER_STR = "4.243"
 
 # Local 2D bitmask grid: (x, y) in [-15, 15]^2 with padding column at x = 16
 STRIDE = 32
@@ -517,8 +518,9 @@ def main():
     n_sm, arrs_sm = build_system(size=4, diam=4, radius=4, budget=400, step_pct=18)
     coeffs_sm = verify_finite_series_dominance(n_sm, arrs_sm, max_deg=8)
 
-    # 2. Full system: size=5, diam=4, radius=8, budget=450000 (~818,061 states)
-    n, arrs = build_system(size=5, diam=4, radius=8, budget=450000, step_pct=18)
+    # 2. Full system: size=5, diam=4, radius=8, budget=850000 (~1,517,663 states)
+    n, arrs = build_system(size=5, diam=4, radius=8, budget=850000, step_pct=18)
+    gc.collect()
     lam_frac = Fraction(UPPER_STR)
     it, y0 = find_and_verify_supersolution(n, arrs, lam_frac)
 
