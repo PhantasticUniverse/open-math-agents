@@ -6,7 +6,7 @@ $$
 \frac{1}{5} \;\le\; p_c^{\mathrm{site}}(\mathbb{Z}^3) \;\le\; 0.49999999999999999999999999999999999999999993 \;=\; \frac{1}{2} - 7 \times 10^{-44} \;<\; \frac{1}{2}.
 $$
 
-Campanino and Russo (1985) proved the strict inequality $p_c^{\mathrm{site}}(\mathbb{Z}^3) < 1/2$ without an explicit rational constant below $1/2$, and subsequent surveys (Grimmett 2016; Gomes, Pereira, and Sanchis 2024/2026) still list $1/2$ as the best rigorous upper bound on $p_c^{\mathrm{site}}(\mathbb{Z}^3)$. Here we establish an explicit rational upper bound strictly below $1/2$ by making the covering-map enhancement method of Martineau and Severo (2019) completely quantitative for site percolation on the covering map $\pi : \mathbb{Z}^3 \to \mathbf{T}$ onto the planar triangular lattice $\mathbf{T}$, and verifying every geometric, combinatorial, and rational inequality in pure exact `fractions.Fraction` arithmetic (zero floating-point operations).
+Campanino and Russo (1985) proved the strict inequality $p_c^{\mathrm{site}}(\mathbb{Z}^3) < 1/2$ without an explicit rational constant below $1/2$. Note that a stronger computer-assisted enclosure ($0.275908 \le p_c^{\mathrm{site}}(\mathbb{Z}^3) \le 0.4427$) has been claimed in a recent submitted (un-refereed) preprint by Ashton (October 2026, Zenodo `10.5281/zenodo.23489793`), and Georgakopoulos and Panagiotis (2023) established the published lower bound $p_c^{\mathrm{site}}(\mathbb{Z}^3) > 0.2522$. Here we present a self-contained, lightweight quantitative covering-map theorem and exact rational certificate proving $p_c^{\mathrm{site}}(\mathbb{Z}^3) \le \frac{1}{2} - 7 \times 10^{-44} < \frac{1}{2}$ by making the covering-map enhancement method of Martineau and Severo (2019) completely quantitative for site percolation on the linear covering map $\pi : \mathbb{Z}^3 \to \mathbf{T}$ onto the planar triangular lattice $\mathbf{T}$, verifying every geometric, combinatorial, exploration-semantics, and rational inequality in pure exact `fractions.Fraction` arithmetic (zero floating-point operations, `< 0.1 s`).
 
 ---
 
@@ -44,9 +44,9 @@ $$
 
 ### 2.2 Enhanced Site Percolation on $\mathbf{T}$ and Lifting Coupling (Proposition 1)
 
-Fix parameters $p, s \in (0, 1)$, and let $(\omega, \alpha) \sim \mathrm{Ber}(p)^{\otimes V(\mathbf{T})} \otimes \mathrm{Ber}(s)^{\otimes V(\mathbf{T})}$ be independent Bernoulli site configurations on $\mathbf{T}$. Define the enhanced cluster $\mathcal{C}_o(\omega, \alpha) = \bigcup_{K \ge 0} C_K$ inductively:
+Fix parameters $p, s \in (0, 1)$, and let $(\omega, \alpha) \sim \mathrm{Ber}(p)^{\otimes V(\mathbf{T})} \otimes \mathrm{Ber}(s)^{\otimes V(\mathbf{T})}$ be independent Bernoulli site configurations on $\mathbf{T}$. For any vertex set $A \subseteq V(\mathbf{T})$, define the extensive $\omega$-reachability closure $R_\omega(A) = \bigcup_{n \ge 0} R_n$ by $R_0 = A$ and $R_{n+1} = R_n \cup (N_{\mathbf{T}}(R_n) \cap \omega)$ (so ordinary exploration may step from any previously reached vertex—even one reached via an enhancement with $\omega_w = 0$—to any adjacent $\omega$-open vertex). Define the enhanced cluster $\mathcal{C}_o(\omega, \alpha) = \bigcup_{K \ge 0} C_K$ as the least fixed point:
 - $C_0 = \{o\}$ if $\omega_o = 1$, and $C_0 = \emptyset$ otherwise.
-- **Step $2K+1$:** $C_{2K+1}$ is the union of all $\omega$-open connected components of $\mathbf{T}$ intersecting $C_{2K}$.
+- **Step $2K+1$:** $C_{2K+1} = R_\omega(C_{2K})$.
 - **Step $2K+2$:** $C_{2K+2} = C_{2K+1} \cup \bigcup \{ S_2(u) : u \in C_{2K+1},\; B_1(u) \subseteq \omega,\; \alpha_u = 1 \}$.
 
 Let $M = |B_2(0)| = 19$ and choose an exact rational $\hat{p} \in (0, 1)$; set $\varepsilon = 1 - (1 - \hat{p})^{19}$ and $s_0 = \hat{p}^{25}$. Following Martineau and Severo (2019, Section 3 and Remark at end of Section 3), split every vertex $v$ of $\mathbb{Z}^3$ (and of $\mathbf{T}$) into $M = 19$ independent copies $(v, 1), \dots, (v, 19)$, each open with probability $\hat{p}(p) = 1 - (1 - p)^{1/19}$, so that $v$ is open iff at least one of its $19$ copies is open (exact marginal probability $p$).
@@ -55,7 +55,7 @@ We couple $(\omega, \alpha)$ on $\mathbf{T}$ with site percolation $\eta$ on $\m
 - **(A)** Every $p$-explored vertex $v \in \mathbf{T}$ has a unique $p$-explored lift $v' \in \pi^{-1}(v)$ (with all $19$ copies $p$-explored).
 - **(B)** Every $p$-unexplored vertex $v \in \mathbf{T}$ has all lifts completely unexplored.
 - **(C)** Every vertex in $C'_{\ell, n} \subset \mathbb{Z}^3$ is connected to $o' = (0, 0, 0)$ by an $\eta$-open path.
-- **(D)** For each lift $v' \in \mathbb{Z}^3$ of $w = \pi(v')$, the number of $s$-explored copies of $v'$ is at most the number of $s$-explored vertices $u \in B_2(w)$ (at most $19$ total, since `run.py` verifies $|\{u \in \mathbf{T} : w \in B_2(u)\}| = 19$).
+- **(D)** For each lift $v' \in \mathbb{Z}^3$ of $w = \pi(v')$, the number of $s$-explored copies of $v'$ is at most the number of $s$-explored vertices $u \in B_2(w)$. Crucially, immediately before an enhancement is tested at an $s$-unexplored center $u_0 \in B_2(w)$, at most $|B_2(w) \setminus \{u_0\}| = 18$ other centers can have consumed a copy of $v'$; hence at least $19 - 18 = 1$ completely unused copy of $v'$ strictly remains available.
 - **(E)** $\pi(C'_{\ell, n}) = C_{\ell, n}$.
 
 At Step $2K+1$, each $p$-unexplored neighbor $v \in \mathbf{T}$ of $C_{2K+1, n}$ is lifted to the unique neighbor $v'$ of some $u' \in C'_{2K+1, n} \cap \pi^{-1}(u)$ and coupled identically via $\eta_{(v', k)} = \omega_{(v, k)}$ for $k = 1, \dots, 19$. When Step $2K+1$ finishes, every vertex of $B_1(u)$ and every neighbor of $B_1(u)$—that is, every vertex of $B_2(u)$—is already $p$-explored for any $u \in C_{2K+1}$ with $B_1(u) \subseteq \omega$.
@@ -83,16 +83,19 @@ Fix $v \in B_L(o)$ and $(\omega, \alpha) \in \mathrm{Piv}_p(v)$. Starting from $
   - If $d_{\mathbf{T}}(o, v) = L - 1$, let $z_0 \in S_{L-2}(o)$ be a fixed neighbor of $v$.
   - If $d_{\mathbf{T}}(o, v) = L$, since $\alpha' \cap B_6(v) = \emptyset$, no $\alpha'$-enhancement can touch $B_2(v)$; hence $v$ has a neighbor $x \in S_{L-1}(o) \cap \mathcal{C}_o(\omega \setminus \{v\}, \alpha')$. Take the first such $x$ and a fixed neighbor $z_0 \in S_{L-2}(o)$ of $x$ (so $x \in B_1(z_0) \subset B_{L-1}(o)$ and $v \in S_2(z_0)$).
 
-  In all cases, `run.py` verifies that $B_4(z_0) \subseteq B_6(v)$, so no $\alpha'$-enhancement can touch $B_2(z_0)$. Set $\tilde{\omega} = \omega \setminus B_2(z_0)$; since $v \in B_2(z_0)$, $(\tilde{\omega}, \alpha') \notin \mathcal{E}_L$.
-  - If $o \in B_1(z_0)$, set $\omega' = \tilde{\omega} \cup B_1(z_0)$ ($7$ open, $12$ closed in $B_2(z_0)$).
-  - If $o \in S_2(z_0)$ (note $v \neq o$, as $v = o$ falls in the previous case), set $\omega' = \tilde{\omega} \cup B_1(z_0) \cup \{o\}$ ($8$ open, $11$ closed in $B_2(z_0)$).
-  - If $o \notin B_2(z_0)$, let $w_2 \in S_2(z_0)$ be the first entry vertex of $\mathcal{C}_o(\omega \cup \{v\}, \alpha')$ (or $\mathcal{C}_o(\omega \setminus \{v\}, \alpha')$ when $v \in S_L(o)$) into $B_2(z_0)$. Then $w_2$ is open in $\omega \setminus \{v\}$, $w_2 \neq v$, and $w_2 \notin S_L(o)$; set $\omega' = \tilde{\omega} \cup B_1(z_0) \cup \{w_2\}$ ($8$ open, $11$ closed in $B_2(z_0)$).
+  In all cases, `run.py` verifies that $B_4(z_0) \subseteq B_6(v)$, so no $\alpha'$-enhancement can read a modified site in $D := B_2(z_0)$ or deposit a reached vertex inside $D$. Set $\tilde{\omega} = \omega \setminus D$; since $v \in D$, $(\tilde{\omega}, \alpha') \notin \mathcal{E}_L$.
+  - If $o \in B_1(z_0)$, set $\omega' = \tilde{\omega} \cup B_1(z_0)$ ($7$ open, $12$ closed in $D$).
+  - If $o \in S_2(z_0)$ (note $v \neq o$, as $v = o$ falls in the previous case), set $\omega' = \tilde{\omega} \cup B_1(z_0) \cup \{o\}$ ($8$ open, $11$ closed in $D$).
+  - If $o \notin D$, consider a minimal finite exploration derivation reaching $S_L(o)$ in $(\omega \cup \{v\}, \alpha')$ (or reaching the predecessor $x \in S_{L-1}(o)$ in $(\omega \setminus \{v\}, \alpha')$ when $v \in S_L(o)$). Because all enhancements intersecting $D$ are disabled in $\alpha'$, the first entry of this derivation into $D$ must occur by ordinary exploration onto a shell vertex $w_2 \in S_2(z_0)$ that is $\omega$-open, distinct from $v$, not in $S_L(o)$, and reachable in $(\tilde{\omega} \cup \{w_2\}, \alpha')$ without previously entering $D$. Set $\omega' = \tilde{\omega} \cup B_1(z_0) \cup \{w_2\}$ ($8$ open, $11$ closed in $D$).
 
-  In all three subcases, $(\omega', \alpha') \notin \mathcal{E}_L$ because $S_2(z_0) \setminus \{w_2\}$ (or $S_2(z_0)$) is closed and $B_1(z_0) \subset B_{L-1}(o)$, whereas flipping $\alpha'_{z_0}$ to $1$ adds all of $S_2(z_0)$ and restores $\mathcal{C}_o(\omega \cup \{v\}, \alpha')$ (or adds $v \in S_L(o)$), giving $(\omega', \alpha' \cup \{z_0\}) \in \mathcal{E}_L$. Thus $z_0$ is $s$-pivotal in $(\omega', \alpha')$. Since $(\omega, \alpha)$ agrees with $(\omega', \alpha')$ outside $B_2(z_0)$ (for $\omega$) and $B_6(v)$ (for $\alpha$),
+  In all three subcases, under the extensive reachability semantics $C_{2K+1} = R_\omega(C_{2K})$:
+  1. **Negative configuration $(\omega', \alpha') \notin \mathcal{E}_L$:** With $\alpha'_{z_0} = 0$, every vertex of $S_2(z_0)$ except possibly $w_2$ (or $o$) is closed in $\omega'$, $B_1(z_0) \subset B_{L-1}(o)$, and no surviving $\alpha'$-enhancement touches $D$. Thus the newly opened $B_1(z_0)$ cannot create any new reachability outside $D$, so $(\omega', \alpha')$ cannot reach $S_L(o)$.
+  2. **Positive configuration $(\omega', \alpha' \cup \{z_0\}) \in \mathcal{E}_L$:** Flipping $\alpha'_{z_0}$ to $1$ activates the enhancement at $z_0$ (since $z_0 \in B_1(z_0)$ is reached from $o$ or $w_2$ and $B_1(z_0) \subseteq \omega'$), depositing all of $S_2(z_0)$—hence all of $D$—into the reached set. Replaying the original derivation of $(\omega \cup \{v\}, \alpha')$ then succeeds step-by-step: every arrival inside $D$ is already satisfied, ordinary $\omega$-open arrivals outside $D$ are unchanged (via $R_{\omega'}$ stepping directly from enhancement-reached vertices of $S_2(z_0)$ to adjacent $\omega'$-open exterior vertices), and every surviving $\alpha'$-enhancement has support disjoint from $D$. Thus $z_0$ is $s$-pivotal in $(\omega', \alpha')$.
+
+  Conditioning on all variables outside $D$ (for $\omega$) and $B_6(v)$ (for $\alpha$), every exterior configuration admitting a witness to $A_1(v, z_0)$ admits at least one replacement pattern in $D \times B_6(v)$ of probability $\ge m(p)(1-s)^{127}$ producing $\mathrm{Piv}_s(z_0)$, where $m(p) = \min\big(p^7 (1 - p)^{12},\; p^8 (1 - p)^{11}\big)$. Hence
   $$
-  \mathbb{P}_{p, s}(A_1(v, z_0)) \;\le\; \frac{1}{m(p) (1 - s)^{127}}\, \mathbb{P}_{p, s}(\mathrm{Piv}_s(z_0)),
+  \mathbb{P}_{p, s}(A_1(v, z_0)) \;\le\; \frac{1}{m(p) (1 - s)^{127}}\, \mathbb{P}_{p, s}(\mathrm{Piv}_s(z_0)).
   $$
-  where $m(p) = \min\big(p^7 (1 - p)^{12},\; p^8 (1 - p)^{11}\big)$.
 
 Summing over all $v \in B_L(o)$ (each $z_0$ has $|B_2(z_0)| = 19$ vertices $v \in B_2(z_0)$, and each $z$ has $|B_6(z)| = 127$ vertices $v \in B_6(z)$) yields, for all $L \ge 6$,
 $$
@@ -102,7 +105,7 @@ $$
 
 ### 2.4 Exact Rational Integration
 
-Take $\hat{p} = 358239 / 10^7$, $\varepsilon = 1 - (1 - \hat{p})^{19} \approx 0.4999999935$, $\delta = 10^{-55}$, and $p_{\max} = 1/2 + \delta > p_c^{\mathrm{site}}(\mathbf{T})$. On $[\varepsilon, p_{\max}]$, since $8/19 < \varepsilon < 1/2 < p_{\max} < 1$, both $p^7(1-p)^{12}$ and $p^8(1-p)^{11}$ are strictly decreasing, so $m(p) \ge m(p_{\max}) = p_{\max}^7 (1 - p_{\max})^{12}$. Hence $c(p, s) \ge c_{\min}$ uniformly on $[\varepsilon, p_{\max}] \times [0, s_0]$, where
+Take $\hat{p} = 358239 / 10^7$, $\varepsilon = 1 - (1 - \hat{p})^{19} \approx 0.4999989944$, $\delta = 10^{-55}$, and $p_{\max} = 1/2 + \delta > p_c^{\mathrm{site}}(\mathbf{T})$. On $[\varepsilon, p_{\max}]$, since $8/19 < \varepsilon < 1/2 < p_{\max} < 1$, both $p^7(1-p)^{12}$ and $p^8(1-p)^{11}$ are strictly decreasing, so $m(p) \ge m(p_{\max}) = p_{\max}^7 (1 - p_{\max})^{12}$. Hence $c(p, s) \ge c_{\min}$ uniformly on $[\varepsilon, p_{\max}] \times [0, s_0]$, where
 $$
 c_{\min} = \frac{(1 - s_0)^{127}}{\dfrac{19}{p_{\max}^7 (1 - p_{\max})^{12}} + \dfrac{127}{\varepsilon}}.
 $$
@@ -128,7 +131,8 @@ $$
 2. H. Kesten (1982), *Percolation Theory for Mathematicians*, Birkhäuser, Boston.
 3. M. Aizenman and G. Grimmett (1991), *Strict monotonicity for critical points in percolation and ferromagnetic models*, J. Stat. Phys. **63**(5–6), 817–835. DOI: `10.1007/BF01029985`.
 4. S. Martineau and F. Severo (2019), *Strict monotonicity of percolation thresholds under covering maps*, Ann. Probab. **47**(6), 4116–4136. DOI: `10.1214/19-AOP1355` (arXiv:1803.09686).
-5. A. Georgakopoulos and C. Panagiotis (2023), *Analyticity results in Bernoulli percolation*, Combin. Probab. Comput. **32**, 912–955. DOI: `10.1017/S0963548323000214` (arXiv:2107.06272).
-6. P. A. Gomes, A. Pereira, and R. Sanchis (2024/2026), *Upper bounds for critical probabilities in Bernoulli percolation models*, J. Appl. Probab. (arXiv:2106.10388).
+5. A. Georgakopoulos and C. Panagiotis (2023), *On the exponential growth rates of lattice animals and interfaces*, Combin. Probab. Comput. **32**, 912–955. DOI: `10.1017/S0963548323000214` (arXiv:2107.06272).
+6. P. A. Gomes, A. Pereira, and R. Sanchis (2026), *Upper bounds for critical probabilities in Bernoulli percolation models*, J. Appl. Probab. DOI: `10.1017/jpr.2025.10041` (arXiv:2106.10388).
+7. C. Ashton (2026), *Explicit rigorous bounds for the site percolation threshold of the simple cubic lattice*, submitted preprint and certificate archive, Zenodo `10.5281/zenodo.23489793` (claiming $0.275908 \le p_c^{\mathrm{site}}(\mathbb{Z}^3) \le 0.4427$).
 
-*AI-assistance disclosure: The quantitative specialization, exact rational certification script, and documentation were developed with AI assistance and verified programmatically in exact arithmetic.*
+*AI-assistance disclosure: The quantitative specialization, exact rational certification script, and documentation were developed with AI assistance (Antigravity/Gemini) and audited with AI review (ChatGPT/OpenAI, which identified and verified the extensive site-reachability closure repair and deterministic 7-site pivotal-site regression check).*

@@ -198,7 +198,70 @@ def certify_bounds() -> tuple[str, str]:
     return "1/5", b_out_str
 
 
+def verify_exploration_semantics_regression() -> None:
+    """
+    Deterministic regression test verifying the extensive site-reachability
+    closure C_{2K+1} = R_omega(C_{2K}) on the 7-site axial path L = 6,
+    o = (0, 0), v = z_0 = (3, 0), omega = {(i, 0) : 0 <= i <= 6}, alpha = empty.
+    Under the repaired semantics, Case 1 surgery makes z_0 = (3, 0) s-pivotal.
+    """
+    t_dirs = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1)]
+
+    def t_ball(center, rad):
+        seen = {center}
+        frontier = {center}
+        for _ in range(rad):
+            nxt = set()
+            for u in frontier:
+                for dx, dy in t_dirs:
+                    w = (u[0] + dx, u[1] + dy)
+                    if w not in seen:
+                        seen.add(w)
+                        nxt.add(w)
+            frontier = nxt
+        return seen
+
+    def enhanced_cluster(omega, alpha, origin=(0, 0)):
+        if origin not in omega:
+            return set()
+        c = {origin}
+        while True:
+            # Extensive reachability closure R_omega(c)
+            q = list(c)
+            while q:
+                u = q.pop()
+                for dx, dy in t_dirs:
+                    w = (u[0] + dx, u[1] + dy)
+                    if w in omega and w not in c:
+                        c.add(w)
+                        q.append(w)
+            # Enhancement step
+            added = set()
+            for u in list(c):
+                if u in alpha and t_ball(u, 1).issubset(omega):
+                    s2_u = t_ball(u, 2) - t_ball(u, 1)
+                    added.update(s2_u - c)
+            if not added:
+                return c
+            c.update(added)
+
+    o = (0, 0)
+    v = (3, 0)
+    s6 = t_ball(o, 6) - t_ball(o, 5)
+    omega = {(i, 0) for i in range(7)}
+    b1_v = t_ball(v, 1)
+    b2_v = t_ball(v, 2)
+    # 1. v is p-pivotal in (omega, empty)
+    require(bool(enhanced_cluster(omega, set(), o) & s6), "Original omega must reach S_6")
+    require(not (enhanced_cluster(omega - {v}, set(), o) & s6), "omega \\ {v} must not reach S_6")
+    # 2. Case 1 surgery: clear B_2(v), reopen B_1(v) and entrance w_2 = (1, 0)
+    omega_prime = (omega - b2_v) | b1_v | {(1, 0)}
+    require(not (enhanced_cluster(omega_prime, set(), o) & s6), "Surgery with alpha_v=0 must not reach S_6")
+    require(bool(enhanced_cluster(omega_prime, {v}, o) & s6), "Surgery with alpha_v=1 must reach S_6")
+
+
 def main() -> None:
+    verify_exploration_semantics_regression()
     lo_str, hi_str = certify_bounds()
     print(json.dumps({"interval": [lo_str, hi_str]}))
 
