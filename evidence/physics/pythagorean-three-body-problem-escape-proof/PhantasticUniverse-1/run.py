@@ -5,12 +5,14 @@ for Burrau's Pythagorean three-body problem (m1=3, m2=4, m3=5).
 
 Method:
   1. Exact reduction to 8D Jacobi coordinates (r = q3 - q2, R = q1 - (4q2+5q3)/9).
-  2. Validated high-order scaled Taylor ODE integration on [0, T] (T = 63.0):
-     - High-precision (200-bit) mpmath.libmp interval arithmetic for the center
+  2. Validated high-order scaled Taylor ODE integration on [0, T_exact]
+     (order N = 28, 256-bit center precision, tol = 1e-43, T_exact = sum(h_k)
+     accumulated as an exact dyadic Fraction, reaching T_exact ~ 61.4626):
+     - High-precision (256-bit) mpmath.libmp interval arithmetic for the center
        trajectory P_N(h; x_hat).
      - Pure IEEE-754 outward-rounded (math.nextafter) float64 interval arithmetic
        in scaled time s = (t - t_k)/h in [0, 1] (eliminating overflow/underflow
-       at close approaches such as r23 ~ 4.1e-4 near t = 15.83) for the Taylor
+       at close approaches such as r23 ~ 4.14e-4 near t = 15.83) for the Taylor
        a priori enclosure Y_k on [t_k, t_{k+1}] (proving existence, uniqueness,
        and zero collisions on [t_k, t_{k+1}]) and exact Lagrange remainder.
      - Vectorized midpoint-radius interval arithmetic with Higham's rigorous
@@ -18,22 +20,26 @@ Method:
        derivative D_x P_N(h; X_k) of the truncated Taylor map.
      - Parallelotope / conditional column-pivoted QR enclosure (Lohner's method)
        with rigorous Neumann-series matrix inversion to prevent wrapping.
-  3. Self-contained elementary bootstrap theorem at T = 63.0 (verified in
-     200-bit interval arithmetic) proving permanent escape (|R(t)| -> inf),
-     bounded binary (|r(t)| < r_*), and strictly positive binary angular
-     momentum (|L23(t)| >= L_min > 0 => |r(t)| >= r_min > 0) for all t >= T.
+  3. Independent 256-bit exact-Fraction checks of both conserved integrals
+     (-769/60 in E(X(T_exact)) and 0 in L_tot(X(T_exact))), followed by a
+     self-contained elementary bootstrap theorem at T_exact (r_* = 8/5 = 1.6,
+     verified in 256-bit interval arithmetic) proving permanent escape
+     (|R(t)| -> inf), bounded binary (|r(t)| < r_*), and strictly positive
+     binary angular momentum (|L23(t)| >= L_min > 0 => |r(t)| >= r_min > 0)
+     for all t >= T_exact.
 
 Output on final stdout line:
     {"interval": ["1", "1"]}
 """
 
+from fractions import Fraction
 import json
 import math
 import sys
 import time
 import numpy as np
 from mpmath.libmp import (
-    from_int, from_float, to_float,
+    from_int, from_float, to_float, finf, fninf, fnan,
     mpf_add, mpf_sub, mpf_mul, mpf_div, mpf_neg, mpf_gt, mpf_lt,
     round_floor, round_ceiling,
     mpi_add, mpi_sub, mpi_mul, mpi_div, mpi_sqrt, mpi_neg, mpi_mid, mpi_delta,
@@ -49,11 +55,59 @@ _ninf = -math.inf
 _sqrt = math.sqrt
 _isfinite = math.isfinite
 
+def _check_scalar_iv(a):
+    lo, hi = a
+    if not (_isfinite(lo) and _isfinite(hi) and lo <= hi):
+        raise ValueError(f"Invalid or non-finite scalar interval: {a}")
+    return a
+
+def mpf_to_fraction(x):
+    if x in (finf, fninf, fnan):
+        raise ValueError(f"Non-finite mpf encountered: {x}")
+    sign, man, exp, _bc = x
+    if man == 0:
+        return Fraction(0)
+    val = Fraction(man) * (Fraction(2) ** exp) if exp >= 0 else Fraction(man, 1 << (-exp))
+    return -val if sign else val
+
+def _check_mpf_iv(iv):
+    lo, hi = iv
+    if lo in (finf, fninf, fnan) or hi in (finf, fninf, fnan) or mpf_gt(lo, hi):
+        raise ValueError(f"Invalid or non-finite libmp interval: {iv}")
+    return iv
+
+def format_directed_dec(q, decimals=18, mode="floor"):
+    scale = 10 ** decimals
+    num = q.numerator * scale
+    den = q.denominator
+    if mode == "floor":
+        scaled = num // den
+    elif mode == "ceil":
+        scaled = -((-num) // den)
+    else:
+        raise ValueError(f"Unknown rounding mode: {mode}")
+    sign = "-" if scaled < 0 else ""
+    a = abs(scaled)
+    ip, fp = divmod(a, scale)
+    s = f"{sign}{ip}.{fp:0{decimals}d}"
+    parsed = Fraction(s)
+    if mode == "floor":
+        assert parsed <= q, f"Directed floor format failed: {parsed} > {q}"
+    else:
+        assert parsed >= q, f"Directed ceil format failed: {parsed} < {q}"
+    return s
+
 def s_rat(num, den):
     q = float(num) / float(den)
-    if float(num) == q * float(den):
+    p, d = q.as_integer_ratio()
+    if p * den == num * d:
         return (q, q)
-    return (_na(q, _ninf), _na(q, _inf))
+    lo = _na(q, _ninf)
+    hi = _na(q, _inf)
+    assert Fraction(lo) <= Fraction(num, den) <= Fraction(hi), (
+        f"s_rat enclosure failed for {num}/{den}: [{lo}, {hi}]"
+    )
+    return (lo, hi)
 
 def s_add(a, b):
     return (_na(a[0] + b[0], _ninf), _na(a[1] + b[1], _inf))
@@ -146,6 +200,32 @@ def _check_finite_arr(arr):
     if not np.all(np.isfinite(arr)):
         raise ValueError("Non-finite float64 array encountered")
 
+def _check_iv_pair(lo, hi):
+    _check_finite_arr(lo)
+    _check_finite_arr(hi)
+    if np.any(lo > hi):
+        raise ValueError("Inverted float64 interval array encountered")
+
+def _verify_rational_constants(prec):
+    """Startup self-test asserting exact rational containment for all constants."""
+    for (num, den, f_iv, mr_iv) in [
+        (5, 9, F_5_9, MR_5_9),
+        (4, 9, F_4_9, MR_4_9),
+        (16, 3, F_16_3, MR_16_3),
+        (20, 3, F_20_3, MR_20_3),
+    ]:
+        exact = Fraction(num, den)
+        assert _isfinite(f_iv[0]) and _isfinite(f_iv[1]) and f_iv[0] < f_iv[1]
+        assert Fraction(f_iv[0]) <= exact <= Fraction(f_iv[1])
+        m, r = mr_iv
+        assert _isfinite(m) and _isfinite(r) and r > 0.0
+        assert Fraction(m) - Fraction(r) <= exact <= Fraction(m) + Fraction(r)
+    for (num, den) in [(5, 9), (4, 9), (16, 3), (20, 3), (4, 3), (-769, 60)]:
+        exact = Fraction(num, den)
+        iv = mpi_div((from_int(num), from_int(num)), (from_int(den), from_int(den)), prec)
+        _check_mpf_iv(iv)
+        assert mpf_to_fraction(iv[0]) <= exact <= mpf_to_fraction(iv[1])
+
 def mr_add(am, ar, bm, br):
     m = am + bm
     r = (ar + br + U_SAFE * np.abs(m) + TINY) * R_UP
@@ -167,6 +247,8 @@ def mr_scale_exact(c, vm, vr):
     return m, r
 
 def mr_conv_mat(a_m, a_r, B_m, B_r):
+    if a_m.shape[0] > 64:
+        raise ValueError(f"Convolution length {a_m.shape[0]} exceeds GAMMA bound limit 64")
     m = a_m @ B_m
     abs_am = np.abs(a_m)
     abs_Bm = np.abs(B_m)
@@ -188,8 +270,7 @@ def i_matmul_f64(A, B):
         phi = np.nextafter(np.maximum(np.maximum(p1, p2), np.maximum(p3, p4)), np.inf)
         lo = np.nextafter(lo + plo, -np.inf)
         hi = np.nextafter(hi + phi, np.inf)
-    _check_finite_arr(lo)
-    _check_finite_arr(hi)
+    _check_iv_pair(lo, hi)
     return (lo, hi)
 
 def i_matvec_abs_hi(A, r):
@@ -229,8 +310,7 @@ def invert_matrix_rigorous(A):
     rho = _na(_na(normE / denom_lo, _inf) * normR, _inf)
     lo = np.nextafter(R - rho, -np.inf)
     hi = np.nextafter(R + rho, np.inf)
-    _check_finite_arr(lo)
-    _check_finite_arr(hi)
+    _check_iv_pair(lo, hi)
     return (lo, hi)
 
 # ---------------------------------------------------------------------------
@@ -316,8 +396,7 @@ def jacobi_taylor_scaled_f64(X, order, h):
         ct[2][k + 2] = s_mul(aRx, fac)
         ct[3][k + 2] = s_mul(aRy, fac)
         for i in range(4):
-            if not (_isfinite(ct[i][k + 2][0]) and _isfinite(ct[i][k + 2][1])):
-                raise ValueError("Non-finite scaled Taylor coefficient")
+            _check_scalar_iv(ct[i][k + 2])
 
     return ct
 
@@ -488,6 +567,11 @@ def jacobi_jacobian_scaled_f64(ct_box, order, h):
         am, ar = mr_add(t1m, t1r, t2m, t2r)
         dc_m[3, k + 2], dc_r[3, k + 2] = mr_scale_s(fm, fr, am, ar)
 
+    _check_finite_arr(dc_m)
+    _check_finite_arr(dc_r)
+    if np.any(dc_r < 0.0) or np.any(np.abs(dc_m) >= 1e290):
+        raise ValueError("Midpoint-radius tangent array out of safe domain")
+
     # Evaluate at s = 1:
     # Position rows 0..3: sum_{k=0}^order dc[i, k]
     # Velocity rows 4..7: (1/h) * sum_{k=1}^order k * dc[i, k]
@@ -510,8 +594,7 @@ def jacobi_jacobian_scaled_f64(ct_box, order, h):
         DP_lo[i + 4] = np.nextafter(dvm - dvr, -np.inf)
         DP_hi[i + 4] = np.nextafter(dvm + dvr, np.inf)
 
-    _check_finite_arr(DP_lo)
-    _check_finite_arr(DP_hi)
+    _check_iv_pair(DP_lo, DP_hi)
     return (DP_lo, DP_hi)
 
 def eval_poly_hull_scaled_f64(ct, order, h, n_sub=4):
@@ -540,8 +623,7 @@ def eval_poly_hull_scaled_f64(ct, order, h, n_sub=4):
             dval = s_mul(dval, inv_h)
             if dval[0] < hull_lo[i + 4]: hull_lo[i + 4] = dval[0]
             if dval[1] > hull_hi[i + 4]: hull_hi[i + 4] = dval[1]
-    _check_finite_arr(hull_lo)
-    _check_finite_arr(hull_hi)
+    _check_iv_pair(hull_lo, hull_hi)
     return (hull_lo, hull_hi)
 
 # ---------------------------------------------------------------------------
@@ -667,17 +749,18 @@ def box_from_lohner(x_hat, B, r):
         xhi = to_float(x_hat[i], rnd=round_ceiling)
         lo[i] = _na(xlo - float(w[i]), _ninf)
         hi[i] = _na(xhi + float(w[i]), _inf)
-    _check_finite_arr(lo)
-    _check_finite_arr(hi)
+    _check_iv_pair(lo, hi)
     return (lo, hi)
 
-def check_escape_conditions(x_hat, B, r, prec, r_star_num=3, r_star_den=2):
+def check_escape_conditions(x_hat, B, r, prec, r_star_num=8, r_star_den=5):
     w = i_matvec_abs_hi((B, B), r)
     X = []
     for i in range(8):
         wi = from_float(float(w[i]))
-        X.append((mpf_sub(x_hat[i], wi, prec, round_floor),
-                  mpf_add(x_hat[i], wi, prec, round_ceiling)))
+        iv = (mpf_sub(x_hat[i], wi, prec, round_floor),
+              mpf_add(x_hat[i], wi, prec, round_ceiling))
+        _check_mpf_iv(iv)
+        X.append(iv)
     rx, ry, Rx, Ry, vrx, vry, vRx, vRy = X
 
     r2 = mpi_add(mpi_mul(rx, rx, prec), mpi_mul(ry, ry, prec), prec)
@@ -686,7 +769,9 @@ def check_escape_conditions(x_hat, B, r, prec, r_star_num=3, r_star_den=2):
     R = mpi_sqrt(R2, prec)
     Rdot = mpi_div(mpi_add(mpi_mul(Rx, vRx, prec), mpi_mul(Ry, vRy, prec), prec), R, prec)
 
-    # Independent consistency check: exact initial energy E = -769/60 must lie in E(X(T))
+    # Independent consistency checks in exact Fraction arithmetic:
+    # (a) Exact initial energy E = -769/60 must lie inside [E_tot_lo, E_tot_hi]
+    # (b) Exact initial total angular momentum L_tot = 0 must lie inside [L_tot_lo, L_tot_hi]
     c5_9 = mpi_div((from_int(5), from_int(5)), (from_int(9), from_int(9)), prec)
     c4_9 = mpi_div((from_int(4), from_int(4)), (from_int(9), from_int(9)), prec)
     d1x = mpi_neg(mpi_add(Rx, mpi_mul(c5_9, rx, prec), prec))
@@ -697,6 +782,7 @@ def check_escape_conditions(x_hat, B, r, prec, r_star_num=3, r_star_den=2):
     r13 = mpi_sqrt(mpi_add(mpi_mul(d2x, d2x, prec), mpi_mul(d2y, d2y, prec), prec), prec)
 
     mu23 = mpi_div((from_int(20), from_int(20)), (from_int(9), from_int(9)), prec)
+    mu1 = mpi_div((from_int(9), from_int(9)), (from_int(4), from_int(4)), prec)
     c10_9 = mpi_div((from_int(10), from_int(10)), (from_int(9), from_int(9)), prec)
     c9_8 = mpi_div((from_int(9), from_int(9)), (from_int(8), from_int(8)), prec)
     vr2 = mpi_add(mpi_mul(vrx, vrx, prec), mpi_mul(vry, vry, prec), prec)
@@ -711,13 +797,17 @@ def check_escape_conditions(x_hat, B, r, prec, r_star_num=3, r_star_den=2):
         ),
         prec,
     )
-    E_tot = mpi_sub(T_kin, U_pot, prec)
-    E_exact = mpi_div((from_int(-769), from_int(-769)), (from_int(60), from_int(60)), prec)
-    if mpf_gt(E_tot[0], E_exact[1]) or mpf_lt(E_tot[1], E_exact[0]):
+    E_tot = _check_mpf_iv(mpi_sub(T_kin, U_pot, prec))
+    if not (mpf_to_fraction(E_tot[0]) <= Fraction(-769, 60) <= mpf_to_fraction(E_tot[1])):
         raise RuntimeError("Energy conservation invariant violated at T")
 
-    L23 = mpi_mul(mu23, mpi_sub(mpi_mul(rx, vry, prec), mpi_mul(ry, vrx, prec), prec), prec)
+    L23 = _check_mpf_iv(mpi_mul(mu23, mpi_sub(mpi_mul(rx, vry, prec), mpi_mul(ry, vrx, prec), prec), prec))
+    L1 = _check_mpf_iv(mpi_mul(mu1, mpi_sub(mpi_mul(Rx, vRy, prec), mpi_mul(Ry, vRx, prec), prec), prec))
+    L_tot = _check_mpf_iv(mpi_add(L23, L1, prec))
+    if not (mpf_to_fraction(L_tot[0]) <= Fraction(0) <= mpf_to_fraction(L_tot[1])):
+        raise RuntimeError("Total angular momentum conservation invariant violated at T")
 
+    E_exact = mpi_div((from_int(-769), from_int(-769)), (from_int(60), from_int(60)), prec)
     r_star = mpi_div((from_int(r_star_num), from_int(r_star_num)),
                      (from_int(r_star_den), from_int(r_star_den)), prec)
     c_off = mpi_mul(c5_9, r_star, prec)
@@ -776,22 +866,25 @@ def check_escape_conditions(x_hat, B, r, prec, r_star_num=3, r_star_den=2):
 
     ok = bool(cond1 and cond2 and cond3 and cond4)
     diag = {
-        "R0_lo": to_float(R[0], rnd=round_floor),
-        "v0_lo": to_float(Rdot[0], rnd=round_floor),
-        "v_inf_lo": to_float(v_inf[0], rnd=round_floor),
-        "E23_max_hi": to_float(E23_max[1], rnd=round_ceiling),
-        "r_bound_hi": to_float(r_bound[1], rnd=round_ceiling),
-        "r_star": r_star_num / r_star_den,
-        "L_abs_min": to_float(L_abs_min, rnd=round_floor),
-        "delta_L_hi": to_float(delta_L[1], rnd=round_ceiling),
-        "L_min_lo": to_float(L_min, rnd=round_floor),
-        "r_min_lo": to_float(r_min[0], rnd=round_floor),
-        "max_box_radius": float(np.max(w)),
+        "r23_T_hi": format_directed_dec(mpf_to_fraction(r23[1]), 18, "ceil"),
+        "R0_lo": format_directed_dec(mpf_to_fraction(R[0]), 18, "floor"),
+        "v0_lo": format_directed_dec(mpf_to_fraction(Rdot[0]), 18, "floor"),
+        "w0_lo": format_directed_dec(mpf_to_fraction(w0[0]), 18, "floor"),
+        "v_inf_lo": format_directed_dec(mpf_to_fraction(v_inf[0]), 18, "floor"),
+        "E23_max_hi": format_directed_dec(mpf_to_fraction(E23_max[1]), 18, "ceil"),
+        "r_bound_hi": format_directed_dec(mpf_to_fraction(r_bound[1]), 18, "ceil"),
+        "r_star": f"{r_star_num}/{r_star_den}",
+        "L_abs_min": format_directed_dec(mpf_to_fraction(L_abs_min), 18, "floor"),
+        "delta_L_hi": format_directed_dec(mpf_to_fraction(delta_L[1]), 18, "ceil"),
+        "L_min_lo": format_directed_dec(mpf_to_fraction(L_min), 18, "floor"),
+        "r_min_lo": format_directed_dec(mpf_to_fraction(r_min[0]), 18, "floor"),
+        "max_box_radius": format_directed_dec(Fraction.from_float(float(np.max(w))), 18, "ceil"),
     }
     return ok, diag
 
-def run_proof(T_end=63.0, order=22, prec=200, tol=1e-30, verbose=True):
+def run_proof(T_end=63.0, order=28, prec=256, tol=1e-43, verbose=True):
     t0 = time.time()
+    _verify_rational_constants(prec)
     consts = make_libmp_consts(prec)
 
     Rx0_iv = mpi_div((from_int(4), from_int(4)), (from_int(3), from_int(3)), prec)
@@ -808,6 +901,7 @@ def run_proof(T_end=63.0, order=22, prec=200, tol=1e-30, verbose=True):
     r[2] = _na(Rx0_rad, _inf)
 
     t = 0.0
+    T_exact = Fraction(0)
     steps = 0
     retries = 0
     qr_count = 0
@@ -901,6 +995,8 @@ def run_proof(T_end=63.0, order=22, prec=200, tol=1e-30, verbose=True):
 
         # Center evaluation in high-precision interval arithmetic
         center_iv = eval_center_mpi(c_center, order, h, prec)
+        for iv_c in center_iv:
+            _check_mpf_iv(iv_c)
         x_hat_next = [mpi_mid(center_iv[i], prec) for i in range(8)]
 
         delta_tot = np.empty(8, dtype=np.float64)
@@ -909,6 +1005,7 @@ def run_proof(T_end=63.0, order=22, prec=200, tol=1e-30, verbose=True):
             hi_diff = mpf_sub(center_iv[i][1], x_hat_next[i], prec, round_ceiling)
             c_rad = max(to_float(lo_diff, rnd=round_ceiling), to_float(hi_diff, rnd=round_ceiling))
             delta_tot[i] = _na(c_rad + float(rem_rad[i]), _inf)
+        _check_finite_arr(delta_tot)
 
         # Scaled Jacobian propagation via parallelotope + conditional column-pivoted QR
         DP = jacobi_jacobian_scaled_f64(ct_box, order, h)
@@ -941,7 +1038,8 @@ def run_proof(T_end=63.0, order=22, prec=200, tol=1e-30, verbose=True):
         x_hat = x_hat_next
         B = B_next
         r = r_next
-        t += h
+        T_exact += Fraction.from_float(h)
+        t = float(T_exact)
         steps += 1
 
         if verbose and (steps % 1000 == 0 or t >= T_end):
@@ -956,21 +1054,25 @@ def run_proof(T_end=63.0, order=22, prec=200, tol=1e-30, verbose=True):
             ok, diag = check_escape_conditions(x_hat, B, r, prec, r_star_num=8, r_star_den=5)
             if ok:
                 if verbose:
-                    print(f"Escape certified early at t={t:.6f}!", file=sys.stderr)
-                    print(f"Certified min distances on [0, {t:.6f}]: "
-                          f"r23 >= {math.sqrt(min_dist2[0]):.6e}, "
-                          f"r12 >= {math.sqrt(min_dist2[1]):.6e}, "
-                          f"r13 >= {math.sqrt(min_dist2[2]):.6e}", file=sys.stderr)
+                    r23_lo = format_directed_dec(Fraction.from_float(s_sqrt((min_dist2[0], min_dist2[0]))[0]), 18, "floor")
+                    r12_lo = format_directed_dec(Fraction.from_float(s_sqrt((min_dist2[1], min_dist2[1]))[0]), 18, "floor")
+                    r13_lo = format_directed_dec(Fraction.from_float(s_sqrt((min_dist2[2], min_dist2[2]))[0]), 18, "floor")
+                    T_lo = format_directed_dec(T_exact, 18, "floor")
+                    T_hi = format_directed_dec(T_exact, 18, "ceil")
+                    print(f"Escape certified at T_exact in [{T_lo}, {T_hi}] (bit_len={T_exact.denominator.bit_length()-1})!", file=sys.stderr)
+                    print(f"Certified downward-rounded min distances on [0, T_exact]: "
+                          f"r23 >= {r23_lo}, r12 >= {r12_lo}, r13 >= {r13_lo}", file=sys.stderr)
                     print(f"Escape check ok={ok}: {diag}", file=sys.stderr)
                     print(f"Total elapsed: {time.time()-t0:.2f}s ({steps} steps, {qr_count} QR, {retries} retries)", file=sys.stderr)
                 return ["1", "1"]
 
     ok, diag = check_escape_conditions(x_hat, B, r, prec, r_star_num=8, r_star_den=5)
     if verbose:
-        print(f"Certified min distances on [0, {T_end}]: "
-              f"r23 >= {math.sqrt(min_dist2[0]):.6e}, "
-              f"r12 >= {math.sqrt(min_dist2[1]):.6e}, "
-              f"r13 >= {math.sqrt(min_dist2[2]):.6e}", file=sys.stderr)
+        r23_lo = format_directed_dec(Fraction.from_float(s_sqrt((min_dist2[0], min_dist2[0]))[0]), 18, "floor")
+        r12_lo = format_directed_dec(Fraction.from_float(s_sqrt((min_dist2[1], min_dist2[1]))[0]), 18, "floor")
+        r13_lo = format_directed_dec(Fraction.from_float(s_sqrt((min_dist2[2], min_dist2[2]))[0]), 18, "floor")
+        print(f"Certified downward-rounded min distances on [0, T_exact]: "
+              f"r23 >= {r23_lo}, r12 >= {r12_lo}, r13 >= {r13_lo}", file=sys.stderr)
         print(f"Escape check ok={ok}: {diag}", file=sys.stderr)
         print(f"Total elapsed: {time.time()-t0:.2f}s ({steps} steps, {qr_count} QR, {retries} retries)", file=sys.stderr)
 
