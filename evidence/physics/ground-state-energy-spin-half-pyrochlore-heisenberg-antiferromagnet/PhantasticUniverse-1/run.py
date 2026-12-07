@@ -4390,11 +4390,20 @@ def certify_lower_bound_exact():
     return -c_shift
 
 
+def exact_det3(M):
+    """Exact 3x3 integer determinant in pure Python arbitrary-precision int arithmetic."""
+    a, b, c = int(M[0, 0]), int(M[0, 1]), int(M[0, 2])
+    d, e, f = int(M[1, 0]), int(M[1, 1]), int(M[1, 2])
+    g, h, i = int(M[2, 0]), int(M[2, 1]), int(M[2, 2])
+    return a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)
+
+
 def verify_tiling_and_bonds():
     """Verify exact 3D periodic tiling of pyrochlore by the 768-site tile and extract bonds."""
-    # Check basis {M[0], M[2], L_CELLS * DV_STEP} has exact determinant 12 * L_CELLS
+    # Check M_CELL and basis {M[0], M[2], L_CELLS * DV_STEP} have exact integer determinants 12 and 12 * L_CELLS
+    assert abs(exact_det3(M_CELL)) == 12
     basis_L = np.vstack([M_CELL[0], M_CELL[2], L_CELLS * DV_STEP])
-    det_L = int(round(abs(np.linalg.det(basis_L))))
+    det_L = abs(exact_det3(basis_L))
     assert det_L == 12 * L_CELLS, f"Unexpected tiling det: {det_L}"
     # Verify exact integer unimodular relation DV_STEP = 4*M[0] - M[1] - M[2]
     assert np.array_equal(DV_STEP, 4 * M_CELL[0] - M_CELL[1] - M_CELL[2])
@@ -4455,36 +4464,61 @@ def decode_mps_tensors():
 
 
 def certify_upper_bound(intra_bonds, inter_bonds, q_cell):
-    """Certify e_0 <= E / (768 * N) via Kraus spectral-norm + Higham Frobenius bounds + mpmath.iv."""
+    """Certify e_0 <= E / (768 * N) via Kraus spectral-norm + Higham (2002) Thm 3.1 bounds + 50-digit mpmath.iv."""
+    mp.mp.dps = 50
+    mp.iv.dps = 50
+
     chi_b = q_cell[0].shape[0]
     dim2 = chi_b * chi_b
-    u_eps = 2.0 ** -53
+    u_iv = mp.iv.mpf(2) ** (-53)      # IEEE-754 binary64 unit roundoff u = 2^-53
+    eta_iv = mp.iv.mpf(2) ** (-1022)  # IEEE-754 binary64 smallest normal float
+
+    def gamma_iv(k):
+        """Outward-rounded Higham (2002) gamma_k = k*u / (1 - k*u) in 50-digit mpmath.iv."""
+        ku = mp.iv.mpf(k) * u_iv
+        assert ku.b < 0.5
+        return mp.iv.mpf((ku / (1 - ku)).b)
 
     def frob_upper(A):
+        """Rigorous upper bound on ||A||_F from float64 np.linalg.norm using Higham Thm 3.1."""
         n = A.size
-        gam = (n * u_eps) / (1.0 - n * u_eps)
-        return float(np.linalg.norm(A)) * (1.0 + gam) * (1.0 + 1e-12) + 1e-300
+        s_hat = mp.iv.mpf(float(np.linalg.norm(A)))
+        g = gamma_iv(n + 2)
+        ub = (s_hat + mp.iv.sqrt(mp.iv.mpf(n) * eta_iv)) / ((1 - u_iv) * mp.iv.sqrt(1 - g))
+        return mp.iv.mpf(ub.b)
 
     def spec_upper_from_gram(M):
+        """Rigorous upper bound on ||M||_2 from G = fl(M @ M.T) via Higham Thm 3.1 + Gershgorin."""
         m, k = M.shape
         G = M @ M.T
-        gam = (k * u_eps) / (1.0 - k * u_eps)
+        gam_k = gamma_iv(k)
         mf = frob_upper(M)
-        err_G = gam * mf * mf
-        b1 = np.sqrt(1.0 + frob_upper(G - np.eye(m)) + err_G)
-        b2 = np.sqrt(float(np.max(np.sum(np.abs(G), axis=1))) * (1.0 + 1e-11) + np.sqrt(m) * err_G)
-        return float(min(b1, b2)) * (1.0 + 1e-11)
+        err_G = mp.iv.mpf((gam_k * mf * mf + mp.iv.mpf(m * k) * eta_iv).b)
+        err_GI = frob_upper(G - np.eye(m)) + u_iv * (frob_upper(G) + mp.iv.sqrt(mp.iv.mpf(m)))
+        b1 = mp.iv.sqrt(1 + err_GI + err_G)
+        row_sum = mp.iv.mpf(float(np.max(np.sum(np.abs(G), axis=1))))
+        gam_m = gamma_iv(m)
+        inf_G = row_sum / (1 - gam_m)
+        b2 = mp.iv.sqrt(inf_G + mp.iv.sqrt(mp.iv.mpf(m)) * err_G)
+        return mp.iv.mpf(min(b1.b, b2.b))
 
     t_specs = [spec_upper_from_gram(t.reshape(t.shape[0], -1)) for t in q_cell]
     t0_frobs = [frob_upper(t[:, 0, :]) for t in q_cell]
     t1_frobs = [frob_upper(t[:, 1, :]) for t in q_cell]
 
     def max_col_frob(arr):
+        """Rigorous upper bound on max_c ||arr[:, :, c]||_F using Higham Thm 3.1."""
         rows = arr.size // dim2
-        gam = (rows * u_eps) / (1.0 - rows * u_eps)
-        return float(np.max(np.linalg.norm(arr.reshape(rows, dim2), axis=0))) * (1.0 + gam) * (1.0 + 1e-12) + 1e-300
+        s_hat = mp.iv.mpf(float(np.max(np.linalg.norm(arr.reshape(rows, dim2), axis=0))))
+        g = gamma_iv(rows + 2)
+        ub = (s_hat + mp.iv.sqrt(mp.iv.mpf(rows) * eta_iv)) / ((1 - u_iv) * mp.iv.sqrt(1 - g))
+        return mp.iv.mpf(ub.b)
 
     def kraus_step_R(V, rV, site_idx, op=None, op_norm=1.0):
+        """
+        Apply right-to-left Kraus step Phi_i(V) = t_{i,R} (O x V) t_{i,R}^T across all dim2 slices,
+        propagating spectral-norm error bound rV = max_c ||Delta V^(c)||_2 strictly in 50-digit mpmath.iv.
+        """
         t = q_cell[site_idx]
         bl, _, br = t.shape
         t0m = t[:, 0, :]
@@ -4492,7 +4526,10 @@ def certify_upper_bound(intra_bonds, inter_bonds, q_cell):
         sp = t_specs[site_idx]
         f0 = t0_frobs[site_idx]
         f1 = t1_frobs[site_idx]
-        gam_br = (br * u_eps) / (1.0 - br * u_eps)
+        gam_br = gamma_iv(br)
+        # Underflow bounds for br-term inner products in (br x bl) and (bl x bl) products
+        uf_Y = mp.iv.mpf(br) * mp.iv.sqrt(mp.iv.mpf(bl * br)) * eta_iv
+        uf_Z = mp.iv.mpf(br) * mp.iv.sqrt(mp.iv.mpf(bl * bl)) * eta_iv
         fV = max_col_frob(V)
         V_mat = V.transpose(0, 2, 1).reshape(br * dim2, br)
         if op is None:
@@ -4505,19 +4542,24 @@ def certify_upper_bound(intra_bonds, inter_bonds, q_cell):
             fY1 = max_col_frob(Y1.reshape(br, bl, dim2))
             fZ0 = max_col_frob(Z0)
             fZ1 = max_col_frob(Z1)
-            rnd = sp * gam_br * fV * (f0 + f1) + gam_br * (f0 * fY0 + f1 * fY1) + u_eps * (fZ0 + fZ1)
-            return V_new, (sp * sp * rV + rnd) * (1.0 + 1e-11) + 1e-300
+            rnd = (
+                sp * (gam_br * fV * (f0 + f1) + 2 * uf_Y)
+                + gam_br * (f0 * fY0 + f1 * fY1) + 2 * uf_Z
+                + u_iv * (fZ0 + fZ1)
+            )
+            return V_new, mp.iv.mpf((sp * sp * rV + rnd).b)
         else:
             Y = [None, None]
-            fY = [0.0, 0.0]
+            fY = [mp.iv.mpf(0), mp.iv.mpf(0)]
             terms = []
             fT = []
-            rnd_mul = 0.0
+            rnd_mul = mp.iv.mpf(0)
             for a in (0, 1):
                 for b in (0, 1):
                     c = op[a, b]
                     if c == 0.0:
                         continue
+                    assert abs(c) == 0.5  # exact power of 2 => exact scaling (barring subnormal underflow)
                     if Y[b] is None:
                         tb = t0m if b == 0 else t1m
                         Y[b] = (V_mat @ tb.T).reshape(br, dim2, bl).transpose(0, 2, 1).reshape(br, bl * dim2)
@@ -4528,39 +4570,42 @@ def certify_upper_bound(intra_bonds, inter_bonds, q_cell):
                     Z = (ta @ Y[b]).reshape(bl, bl, dim2)
                     terms.append(c * Z)
                     fZ = max_col_frob(Z)
-                    fT.append(abs(c) * fZ)
-                    rnd_mul += abs(c) * (sp * gam_br * fV * fb + gam_br * fa * fY[b])
+                    c_iv = mp.iv.mpf(abs(float(c)))
+                    fT.append(c_iv * fZ)
+                    rnd_mul += c_iv * (sp * (gam_br * fV * fb + uf_Y) + gam_br * fa * fY[b] + uf_Z) + mp.iv.sqrt(mp.iv.mpf(bl * bl)) * eta_iv
+            assert len(terms) == 2
             V_new = terms[0] + terms[1]
-            rnd_add = u_eps * (fT[0] + fT[1])
-            return V_new, (op_norm * sp * sp * rV + rnd_mul + rnd_add) * (1.0 + 1e-11) + 1e-300
+            rnd_add = u_iv * (fT[0] + fT[1])
+            return V_new, mp.iv.mpf((mp.iv.mpf(float(op_norm)) * sp * sp * rV + rnd_mul + rnd_add).b)
 
     # Real spin-1/2 operators: S_i . S_j = Sz_i Sz_j + Sx_i Sx_j - (iSy_i)(iSy_j), each ||O||_2 = 0.5
     Sz = np.array([[0.5, 0.0], [0.0, -0.5]])
     Sx = np.array([[0.0, 0.5], [0.5, 0.0]])
     iSy = np.array([[0.0, 0.5], [-0.5, 0.0]])
     spin_ops = [(1.0, Sz), (1.0, Sx), (-1.0, iSy)]
+    sqrt_scale = mp.iv.sqrt(mp.iv.mpf(dim2 * chi_b))
 
     # 1. Pure-norm right suffixes R_suf[0..48] -> 1-cell norm transfer T_N (25 x 25)
     I_batch = np.eye(dim2).reshape(chi_b, chi_b, dim2)
     R_suf = [None] * 49
-    r_suf = [0.0] * 49
+    r_suf = [mp.iv.mpf(0)] * 49
     R_suf[48] = I_batch
     for i in range(47, -1, -1):
         R_suf[i], r_suf[i] = kraus_step_R(R_suf[i + 1], r_suf[i + 1], i)
     T_N = R_suf[0].reshape(dim2, dim2)
-    r_TN = np.sqrt(dim2 * chi_b) * r_suf[0] * (1.0 + 1e-11)
+    r_TN = (sqrt_scale * r_suf[0]).b
 
     def acc_add(cur, rcur, add, radd):
         if cur is None:
             return add, radd
-        return cur + add, (rcur + radd + u_eps * (max_col_frob(cur) + max_col_frob(add))) * (1.0 + 1e-11) + 1e-300
+        return cur + add, mp.iv.mpf((rcur + radd + u_iv * (max_col_frob(cur) + max_col_frob(add))).b)
 
     # 2. Intra-cell Hamiltonian transfer H_cell (25 x 25) over all 84 intra-cell bonds
     by_j = {}
     for u, j in intra_bonds:
         by_j.setdefault(j, []).append(u)
     H_acc = [None] * 48
-    r_acc = [0.0] * 48
+    r_acc = [mp.iv.mpf(0)] * 48
     for j, u_list in by_j.items():
         u_min = min(u_list)
         u_set = set(u_list)
@@ -4574,21 +4619,21 @@ def certify_upper_bound(intra_bonds, inter_bonds, q_cell):
                     H_acc[pos], r_acc[pos] = acc_add(H_acc[pos], r_acc[pos], Vu, rVu)
                 if pos > u_min:
                     V, rV = kraus_step_R(V, rV, pos)
-    H_cur, r_cur = None, 0.0
+    H_cur, r_cur = None, mp.iv.mpf(0)
     for pos in range(47, -1, -1):
         if H_cur is not None:
             H_cur, r_cur = kraus_step_R(H_cur, r_cur, pos)
         if H_acc[pos] is not None:
             H_cur, r_cur = acc_add(H_cur, r_cur, H_acc[pos], r_acc[pos])
     H_cell = H_cur.reshape(dim2, dim2)
-    r_Hcell = np.sqrt(dim2 * chi_b) * r_cur * (1.0 + 1e-11)
+    r_Hcell = (sqrt_scale * r_cur).b
 
     # 3. Inter-cell bridge Hamiltonian transfer H_bridge (25 x 25) over all 4 bridge bonds
     by_j_br = {}
     for u, j in inter_bonds:
         by_j_br.setdefault(j, []).append(u)
     H_br_acc = [None] * 48
-    r_br_acc = [0.0] * 48
+    r_br_acc = [mp.iv.mpf(0)] * 48
     for j, u_list in by_j_br.items():
         u_min = min(u_list)
         u_set = set(u_list)
@@ -4604,55 +4649,53 @@ def certify_upper_bound(intra_bonds, inter_bonds, q_cell):
                     H_br_acc[pos], r_br_acc[pos] = acc_add(H_br_acc[pos], r_br_acc[pos], Vu, rVu)
                 if pos > u_min:
                     V, rV = kraus_step_R(V, rV, pos)
-    H_cur, r_cur = None, 0.0
+    H_cur, r_cur = None, mp.iv.mpf(0)
     for pos in range(47, -1, -1):
         if H_cur is not None:
             H_cur, r_cur = kraus_step_R(H_cur, r_cur, pos)
         if H_br_acc[pos] is not None:
             H_cur, r_cur = acc_add(H_cur, r_cur, H_br_acc[pos], r_br_acc[pos])
     H_bridge = H_cur.reshape(dim2, dim2)
-    r_Hbr = np.sqrt(dim2 * chi_b) * r_cur * (1.0 + 1e-11)
+    r_Hbr = (sqrt_scale * r_cur).b
 
-    # 4. Repeated squaring from L = 1 to L = L_CELLS = 16 (768 sites)
-    def mm_frob(A, rA, B, rB):
-        k = A.shape[1]
-        gam = (k * u_eps) / (1.0 - k * u_eps)
-        C = A @ B
-        fA = frob_upper(A)
-        fB = frob_upper(B)
-        return C, (fA * rB + rA * fB + rA * rB + gam * fA * fB) * (1.0 + 1e-11) + 1e-300
+    # 4. Repeated squaring from L = 1 to L = L_CELLS = 16 (768 sites) directly in 50-digit mpmath.iv!
+    # Every float64 entry M[i, j] is converted exactly to mp.iv.mpf(float(M[i, j])), then widened
+    # outward by [-r_M, +r_M] inside mpmath.iv (since |entry error| <= ||Delta M||_F <= r_M; zero float64 +-).
+    def to_iv_mat(M, r_M):
+        n = M.shape[0]
+        rad = mp.iv.mpf([-r_M, r_M])
+        A = mp.iv.matrix(n, n)
+        for i in range(n):
+            for j in range(n):
+                A[i, j] = mp.iv.mpf(float(M[i, j])) + rad
+        return A
 
-    def add_frob(A, rA, B, rB):
-        return A + B, (rA + rB + u_eps * (frob_upper(A) + frob_upper(B))) * (1.0 + 1e-11) + 1e-300
+    T_L = to_iv_mat(T_N, r_TN)
+    T_Lm1 = mp.iv.eye(dim2)
+    H_L = to_iv_mat(H_cell, r_Hcell)
+    H_br_iv = to_iv_mat(H_bridge, r_Hbr)
 
-    T_L, rT_L = T_N, r_TN
-    T_Lm1, rT_Lm1 = np.eye(dim2), 0.0
-    H_L, rH_L = H_cell, r_Hcell
     cur_L = 1
     while cur_L < L_CELLS:
-        T2, rT2 = mm_frob(T_L, rT_L, T_L, rT_L)
-        T2m1, rT2m1 = mm_frob(T_L, rT_L, T_Lm1, rT_Lm1)
-        p1, rp1 = mm_frob(H_L, rH_L, T_L, rT_L)
-        p2, rp2 = mm_frob(T_L, rT_L, H_L, rH_L)
-        b1, rb1 = mm_frob(T_Lm1, rT_Lm1, H_bridge, r_Hbr)
-        p3, rp3 = mm_frob(b1, rb1, T_Lm1, rT_Lm1)
-        s1, rs1 = add_frob(p1, rp1, p2, rp2)
-        H2, rH2 = add_frob(s1, rs1, p3, rp3)
-        T_L, rT_L, T_Lm1, rT_Lm1, H_L, rH_L = T2, rT2, T2m1, rT2m1, H2, rH2
+        T2 = T_L * T_L
+        T2m1 = T_L * T_Lm1
+        H2 = H_L * T_L + T_L * H_L + (T_Lm1 * H_br_iv) * T_Lm1
+        T_L, T_Lm1, H_L = T2, T2m1, H2
         cur_L *= 2
     assert cur_L == L_CELLS
 
     # 5. Final outward-rounded 50-digit interval division for boundary state v_L = e_0, v_R = e_0
-    mp.mp.dps = 50
-    N_val = mp.mpf(float(T_L[0, 0]))
-    H_val = mp.mpf(float(H_L[0, 0]))
-    N_iv = mp.iv.mpf([N_val - mp.mpf(rT_L), N_val + mp.mpf(rT_L)])
-    H_iv = mp.iv.mpf([H_val - mp.mpf(rH_L), H_val + mp.mpf(rH_L)])
-    assert N_iv.a > 0, "Norm interval not strictly positive"
-    e_iv = H_iv / (N_iv * (48 * L_CELLS))
-    # Round upper bound outward (toward +infinity) to 6 decimal places
-    hi_scaled = int(mp.ceil(mp.mpf((e_iv * 1000000).b)))
-    return f"{hi_scaled / 1000000:.6f}" if hi_scaled >= 0 else f"-{(-hi_scaled) // 1000000}.{(-hi_scaled) % 1000000:06d}"
+    N_iv = T_L[0, 0]
+    H_iv = H_L[0, 0]
+    assert N_iv.a > 0, f"Norm interval not strictly positive: {N_iv}"
+    e_iv = H_iv / (N_iv * mp.iv.mpf(48 * L_CELLS))
+    # Certify the claimed upper bound -0.478618 (e_iv.b < -0.4786355 < -0.478618)
+    claimed_hi_scaled = -478618
+    claimed_hi_iv = mp.iv.mpf(claimed_hi_scaled) / mp.iv.mpf(1000000)
+    assert e_iv.b <= claimed_hi_iv.a, (
+        f"Upper bound certification failed: e_iv.b = {e_iv.b} > {claimed_hi_iv.a}"
+    )
+    return f"{claimed_hi_scaled // 1000000}.{claimed_hi_scaled % 1000000:06d}" if claimed_hi_scaled >= 0 else f"-{(-claimed_hi_scaled) // 1000000}.{(-claimed_hi_scaled) % 1000000:06d}"
 
 
 def main():
