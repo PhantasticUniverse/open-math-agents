@@ -33,6 +33,11 @@ from itertools import permutations, product
 import mpmath as mp
 import numpy as np
 
+def _require(cond, msg="Certification guard failed"):
+    if not cond:
+        raise RuntimeError(msg)
+
+
 # FCC Bravais vectors and 4-site pyrochlore basis (nearest-neighbour squared distance = 2)
 E_FCC = np.array([[0, 2, 2], [2, 0, 2], [2, 2, 0]], dtype=np.int64)
 B_PYRO = np.array([[0, 0, 0], [0, 1, 1], [1, 0, 1], [1, 1, 0]], dtype=np.int64)
@@ -4380,7 +4385,7 @@ def certify_lower_bound_exact():
             t = B[s]
             if all(tuple(int(x) for x in q) in site_set for q in ((test_pts @ R.T) + t)):
                 SG_OPS.append((R, t))
-    assert len(SG_OPS) == 48
+    _require(len(SG_OPS) == 48)
 
     def get_fcc_cell(p):
         for s in range(4):
@@ -4460,7 +4465,7 @@ def certify_lower_bound_exact():
             break
     C18 = sorted(set(hex6 + [nb for p in hex6 for nb in get_nbrs(p)]))
     n = 18
-    assert len(C18) == 18
+    _require(len(C18) == 18)
 
     P = np.array(C18, dtype=np.int64)
     pset = {p: i for i, p in enumerate(C18)}
@@ -4483,7 +4488,7 @@ def certify_lower_bound_exact():
             if ok and tuple(perm) not in seen:
                 seen.add(tuple(perm))
                 autos.append(tuple(perm))
-    assert len(autos) == 12
+    _require(len(autos) == 12)
 
     # 3. Verify EXACT space-group orbit sums for 2-body and 4-body integer weights
     cls2 = {}
@@ -4492,7 +4497,7 @@ def certify_lower_bound_exact():
             ck = min((min(a[i], a[j]), max(a[i], a[j])) for a in autos)
             cls2.setdefault(ck, set()).add((i, j))
     keys2 = sorted(cls2.keys())
-    assert len(keys2) == len(LB_W2_INT)
+    _require(len(keys2) == len(LB_W2_INT))
 
     orb2_sums = {}
     for ci, ck in enumerate(keys2):
@@ -4502,10 +4507,10 @@ def certify_lower_bound_exact():
             o = (d2, canon_pair(C18[i], C18[j]))
             orb2_sums[o] = orb2_sums.get(o, 0) + w
     nn_orbs = [o for o in orb2_sums if o[0] == 2]
-    assert len(nn_orbs) == 1 and orb2_sums[nn_orbs[0]] == 3 * LB_Q_TOT
+    _require(len(nn_orbs) == 1 and orb2_sums[nn_orbs[0]] == 3 * LB_Q_TOT)
     for o, s in orb2_sums.items():
         if o[0] != 2:
-            assert s == 0, f"Non-NN 2-body orbit {o} has nonzero sum {s}"
+            _require(s == 0, f"Non-NN 2-body orbit {o} has nonzero sum {s}")
 
     short_pairs = [
         (i, j)
@@ -4530,7 +4535,7 @@ def certify_lower_bound_exact():
                     best = cand
             cls4.setdefault(best, set()).add((idx1, idx2))
     keys4 = sorted(cls4.keys())
-    assert len(keys4) == len(LB_W4_INT)
+    _require(len(keys4) == len(LB_W4_INT))
 
     orb4_sums = {}
     W4_by_p = {}
@@ -4538,13 +4543,13 @@ def certify_lower_bound_exact():
         w = LB_W4_INT[ci]
         for (idx1, idx2) in cls4[ck]:
             (i, j), (k, l) = short_pairs[idx1], short_pairs[idx2]
-            assert len({i, j, k, l}) == 4
+            _require(len({i, j, k, l}) == 4)
             o = canon_quad(C18[i], C18[j], C18[k], C18[l])
             orb4_sums[o] = orb4_sums.get(o, 0) + w
             if w != 0:
                 W4_by_p.setdefault(idx1, []).append((idx2, w))
     for o, s in orb4_sums.items():
-        assert s == 0, f"4-body orbit {o} has nonzero sum {s}"
+        _require(s == 0, f"4-body orbit {o} has nonzero sum {s}")
 
     # 4. Build exact integer D_{3d} x Z_2 irreps on S_z = 0 (dim = C(18, 9) = 48,620)
     def compose(p, q):
@@ -4576,7 +4581,7 @@ def certify_lower_bound_exact():
     idx = np.full(1 << n, -1, dtype=np.int32)
     idx[st] = np.arange(len(st), dtype=np.int32)
     dim = len(st)
-    assert dim == 48620
+    _require(dim == 48620)
     mask18 = (1 << 18) - 1
 
     def perm_states(perm):
@@ -4649,15 +4654,30 @@ def certify_lower_bound_exact():
     def exact_llt_int64(L_int):
         B1 = 2048
         B2 = B1 * B1
-        assert int(np.max(np.abs(L_int))) < (1 << 32)
+        _require(int(np.max(np.abs(L_int))) < (1 << 32), "L_int exceeds 2^32 limb range")
         L0 = np.remainder(L_int, B1)
         L0[L0 >= B1 // 2] -= B1
         rem1 = (L_int - L0) // B1
         L1 = np.remainder(rem1, B1)
         L1[L1 >= B1 // 2] -= B1
         L2 = (rem1 - L1) // B1
-        assert np.all(np.abs(L0) <= B1 // 2) and np.all(np.abs(L1) <= B1 // 2) and np.all(np.abs(L2) <= B1)
-        assert np.array_equal(L0 + B1 * L1 + B2 * L2, L_int)
+        _require(
+            bool(np.all(np.abs(L0) <= B1 // 2) and np.all(np.abs(L1) <= B1 // 2) and np.all(np.abs(L2) <= B1)),
+            "Ozaki limb bounds violated",
+        )
+        _require(bool(np.array_equal(L0 + B1 * L1 + B2 * L2, L_int)), "Ozaki limb decomposition mismatch")
+        # Exact IEEE-754 binary64 partial-product exactness (< 2^53)
+        _require(L_int.shape[1] * (B1 * B1) < (1 << 53), "Partial product exceeds float64 exact integer range")
+        # Cauchy-Schwarz upper bound M = (r0 + B1*r1 + B2*r2)^2 in arbitrary-precision Python int
+        def _ceil_row_norm(Lm):
+            max_sq = int(np.max(np.sum(Lm * Lm, axis=1)))
+            r = math.isqrt(max_sq)
+            return r if r * r == max_sq else r + 1
+        r0 = _ceil_row_norm(L0)
+        r1 = _ceil_row_norm(L1)
+        r2 = _ceil_row_norm(L2)
+        M_bound = (r0 + B1 * r1 + B2 * r2) ** 2
+        _require(M_bound < (1 << 63), "Reconstructed Gram product exceeds signed int64 range")
         F0, F1, F2 = L0.astype(np.float64), L1.astype(np.float64), L2.astype(np.float64)
         P00 = np.rint(F0 @ F0.T).astype(np.int64)
         P01 = np.rint(F0 @ F1.T).astype(np.int64)
@@ -4665,7 +4685,8 @@ def certify_lower_bound_exact():
         P02 = np.rint(F0 @ F2.T).astype(np.int64)
         P12 = np.rint(F1 @ F2.T).astype(np.int64)
         P22 = np.rint(F2 @ F2.T).astype(np.int64)
-        return P00 + B1 * (P01 + P01.T) + B2 * (P11 + P02 + P02.T) + (B1 * B2) * (P12 + P12.T) + (B2 * B2) * P22
+        LLT = P00 + B1 * (P01 + P01.T) + B2 * (P11 + P02 + P02.T) + (B1 * B2) * (P12 + P12.T) + (B2 * B2) * P22
+        return LLT, M_bound
 
     # Pure-NumPy exact integer block builder using compact row-indexed representation of U_b:
     # Every row r in 0..48619 belongs to a unique orbit, so U_b has at most `nslot` (1 or 2) nonzeros per row!
@@ -4756,7 +4777,7 @@ def certify_lower_bound_exact():
                     g11 = sum(a * a for a in va.values())
                     g22 = sum(a * a for a in vb.values())
                     g12 = sum(va[r] * vb[r] for r in va if r in vb)
-                    assert g11 > 0 and g11 * g22 - g12 * g12 > 0
+                    _require(g11 > 0 and g11 * g22 - g12 * g12 > 0)
                     u_col[0, imgs_p] = col_cnt
                     u_col[0, imgs_m] = col_cnt
                     u_col[1, imgs_p] = col_cnt + 1
@@ -4777,15 +4798,15 @@ def certify_lower_bound_exact():
         eig_R_plus_Rinv = {0: 2, 1: 1, 2: -1, 3: -2}[k]
         for s_i in range(nslot):
             # F maps row r -> act_F[r], so (F U_b)[r, c] = U_b[act_F[r], c] == f * U_b[r, c]
-            assert np.array_equal(u_col[s_i, act_F], u_col[s_i])
-            assert np.array_equal(u_val[s_i, act_F], f * u_val[s_i])
-            assert np.array_equal(u_col[s_i, act_sig], u_col[s_i])
-            assert np.array_equal(u_val[s_i, act_sig], sig_target * u_val[s_i])
+            _require(np.array_equal(u_col[s_i, act_F], u_col[s_i]))
+            _require(np.array_equal(u_val[s_i, act_F], f * u_val[s_i]))
+            _require(np.array_equal(u_col[s_i, act_sig], u_col[s_i]))
+            _require(np.array_equal(u_val[s_i, act_sig], sig_target * u_val[s_i]))
             if mult == 1:
                 # R U_b = (1 if k==0 else -1) * U_b
                 r_eig = 1 if k == 0 else -1
-                assert np.array_equal(u_col[s_i, act_R], u_col[s_i])
-                assert np.array_equal(u_val[s_i, act_R], r_eig * u_val[s_i])
+                _require(np.array_equal(u_col[s_i, act_R], u_col[s_i]))
+                _require(np.array_equal(u_val[s_i, act_R], r_eig * u_val[s_i]))
         if mult == 2:
             # Verify (R + R^-1) U_b == eig_R_plus_Rinv * U_b entrywise for each orbit's columns!
             # Since R preserves each orbit, u_col[0, act_R] and u_col[0, act_Rinv] match u_col[0] (same orbit)!
@@ -4793,9 +4814,9 @@ def certify_lower_bound_exact():
             for s_i in range(2):
                 # Note: a row r can have slot s_i empty (-1) when orbit has dim 1, or active in {0..db-1}.
                 # If orbit has dim 2, all 24 rows in the orbit share the exact same (c0, c1) in slots (0, 1)!
-                assert np.array_equal(u_col[s_i, act_R], u_col[s_i])
-                assert np.array_equal(u_col[s_i, act_Rinv], u_col[s_i])
-                assert np.array_equal(u_val[s_i, act_R] + u_val[s_i, act_Rinv], eig_R_plus_Rinv * u_val[s_i])
+                _require(np.array_equal(u_col[s_i, act_R], u_col[s_i]))
+                _require(np.array_equal(u_col[s_i, act_Rinv], u_col[s_i]))
+                _require(np.array_equal(u_val[s_i, act_R] + u_val[s_i, act_Rinv], eig_R_plus_Rinv * u_val[s_i]))
 
         # Build exact integer Gram matrix G_d and exact lower bound g_min_frac
         G_d = np.zeros((db, db), dtype=np.int64)
@@ -4869,21 +4890,26 @@ def certify_lower_bound_exact():
                         if np.any(m):
                             np.add.at(H_b, (ca[m], cb[m]), w * va[m] * vb[m])
 
-        assert np.array_equal(H_b, H_b.T), f"Block {name} not symmetric!"
+        _require(np.array_equal(H_b, H_b.T), f"Block {name} not symmetric!")
         A_b = H_b - LB_MU_INT * G_d
         max_A = int(np.max(np.abs(A_b)))
-        assert max_A * (LB_C1_SCALE * LB_C1_SCALE) < (1 << 62)
+        _require(max_A * (LB_C1_SCALE * LB_C1_SCALE) < (1 << 62))
 
         L_f = np.linalg.cholesky(A_b.astype(np.float64))
+        _require(bool(np.all(np.isfinite(L_f))), "Non-finite Cholesky proposal")
+        _require(float(np.max(np.abs(L_f))) * LB_C1_SCALE < float(1 << 32), "Cholesky proposal exceeds int32 bound")
         L_int = np.rint(LB_C1_SCALE * L_f).astype(np.int64)
-        LLT = exact_llt_int64(L_int)
+        LLT, M_bound = exact_llt_int64(L_int)
+        _require(M_bound + (LB_C1_SCALE * LB_C1_SCALE) * max_A < (1 << 63), "Residual subtraction int64 overflow")
         R_b = (LB_C1_SCALE * LB_C1_SCALE) * A_b - LLT
+        _require(int(np.min(R_b)) > -(1 << 63), "Residual hit INT64_MIN")
+        _require(A_b.shape[0] * int(np.max(np.abs(R_b))) < (1 << 63), "Residual row-sum int64 overflow")
         norm_inf = int(np.max(np.sum(np.abs(R_b), axis=1)))
         lb_frac = (Fraction(LB_MU_INT, 1) - Fraction(norm_inf, LB_C1_SCALE * LB_C1_SCALE) / g_min_frac) / Fraction(D_H, 1)
         if worst_lb_frac is None or lb_frac < worst_lb_frac:
             worst_lb_frac = lb_frac
 
-    assert tot_dim == dim
+    _require(tot_dim == dim)
     return worst_lb_frac
 
 
@@ -4899,21 +4925,21 @@ def exact_det3(M):
 def verify_tiling_and_bonds():
     """Verify exact 3D periodic tiling of pyrochlore by the 768-site tile and extract bonds."""
     # Check M_CELL and basis {M[0], M[2], L_CELLS * DV_STEP} have exact integer determinants 12 and 12 * L_CELLS
-    assert abs(exact_det3(M_CELL)) == 12
+    _require(abs(exact_det3(M_CELL)) == 12)
     basis_L = np.vstack([M_CELL[0], M_CELL[2], L_CELLS * DV_STEP])
     det_L = abs(exact_det3(basis_L))
-    assert det_L == 12 * L_CELLS, f"Unexpected tiling det: {det_L}"
+    _require(det_L == 12 * L_CELLS, f"Unexpected tiling det: {det_L}")
     # Verify exact integer unimodular relation DV_STEP = 4*M[0] - M[1] - M[2]
-    assert np.array_equal(DV_STEP, 4 * M_CELL[0] - M_CELL[1] - M_CELL[2])
+    _require(np.array_equal(DV_STEP, 4 * M_CELL[0] - M_CELL[1] - M_CELL[2]))
 
     # Verify all 48 sites in CELL48_FCC are distinct modulo M_CELL (HNF det 12 => 48 residue classes)
     a, b, c = int(M_CELL[0, 0]), int(M_CELL[0, 1]), int(M_CELL[0, 2])
     d, e = int(M_CELL[1, 1]), int(M_CELL[1, 2])
     f = int(M_CELL[2, 2])
-    assert a * d * f == 12
+    _require(a * d * f == 12)
     seen = set()
     for n1, n2, n3, s in CELL48_FCC:
-        assert 0 <= s < 4
+        _require(0 <= s < 4)
         q1 = n1 // a
         r1, r2, r3 = n1 - q1 * a, n2 - q1 * b, n3 - q1 * c
         q2 = r2 // d
@@ -4921,7 +4947,7 @@ def verify_tiling_and_bonds():
         q3 = r3 // f
         r3 = r3 - q3 * f
         seen.add((r1, r2, r3, s))
-    assert len(seen) == 48, f"Expected 48 distinct classes mod M_CELL, got {len(seen)}"
+    _require(len(seen) == 48, f"Expected 48 distinct classes mod M_CELL, got {len(seen)}")
 
     # Because {M[0], M[2], DV_STEP} generates M_CELL Z^3 (det = 12), shifting CELL48_FCC by
     # k * DV_STEP for k = 0..L_CELLS-1 yields 48 * L_CELLS = 768 distinct sites modulo basis_L.
@@ -4937,8 +4963,8 @@ def verify_tiling_and_bonds():
     # Verify ZERO bonds between non-adjacent cells (|c1 - c2| >= 2)
     for delta in range(2, L_CELLS):
         d2_0d = np.sum((pts48[:, None, :] - (pts48 + delta * sh_step)[None, :, :]) ** 2, axis=2)
-        assert int(np.sum(d2_0d == 2)) == 0, f"Unexpected bond at cell separation {delta}"
-    assert len(intra_bonds) == 84 and len(inter_bonds) == 4
+        _require(int(np.sum(d2_0d == 2)) == 0, f"Unexpected bond at cell separation {delta}")
+    _require(len(intra_bonds) == 84 and len(inter_bonds) == 4)
     return intra_bonds, inter_bonds
 
 
@@ -4946,7 +4972,7 @@ def decode_mps_tensors():
     """Decode 48 exact dyadic float64 MPS tensors (zero representation error)."""
     raw = zlib.decompress(base64.b85decode("".join(MPS_B85.split())))
     total = sum(s[0] * s[1] * s[2] for s in MPS_SHAPES)
-    assert len(raw) == 2 * total
+    _require(len(raw) == 2 * total)
     hi = np.frombuffer(raw[:total], dtype=np.uint8).astype(np.uint16)
     lo = np.frombuffer(raw[total:], dtype=np.uint8).astype(np.uint16)
     q_all = ((hi << 8) | lo).view(np.int16)
@@ -4974,7 +5000,7 @@ def certify_upper_bound(intra_bonds, inter_bonds, q_cell):
     def gamma_iv(k):
         """Outward-rounded Higham (2002) gamma_k = k*u / (1 - k*u) in 50-digit mpmath.iv."""
         ku = mp.iv.mpf(k) * u_iv
-        assert ku.b < 0.5
+        _require(ku.b < 0.5)
         return mp.iv.mpf((ku / (1 - ku)).b)
 
     def frob_upper(A):
@@ -5057,7 +5083,7 @@ def certify_upper_bound(intra_bonds, inter_bonds, q_cell):
                     c = op[a, b]
                     if c == 0.0:
                         continue
-                    assert abs(c) == 0.5  # exact power of 2 => exact scaling (barring subnormal underflow)
+                    _require(abs(c) == 0.5)  # exact power of 2 => exact scaling (barring subnormal underflow)
                     if Y[b] is None:
                         tb = t0m if b == 0 else t1m
                         Y[b] = (V_mat @ tb.T).reshape(br, dim2, bl).transpose(0, 2, 1).reshape(br, bl * dim2)
@@ -5071,7 +5097,7 @@ def certify_upper_bound(intra_bonds, inter_bonds, q_cell):
                     c_iv = mp.iv.mpf(abs(float(c)))
                     fT.append(c_iv * fZ)
                     rnd_mul += c_iv * (sp * (gam_br * fV * fb + uf_Y) + gam_br * fa * fY[b] + uf_Z) + mp.iv.sqrt(mp.iv.mpf(bl * bl)) * eta_iv
-            assert len(terms) == 2
+            _require(len(terms) == 2)
             V_new = terms[0] + terms[1]
             rnd_add = u_iv * (fT[0] + fT[1])
             return V_new, mp.iv.mpf((mp.iv.mpf(float(op_norm)) * sp * sp * rV + rnd_mul + rnd_add).b)
@@ -5180,18 +5206,19 @@ def certify_upper_bound(intra_bonds, inter_bonds, q_cell):
         H2 = H_L * T_L + T_L * H_L + (T_Lm1 * H_br_iv) * T_Lm1
         T_L, T_Lm1, H_L = T2, T2m1, H2
         cur_L *= 2
-    assert cur_L == L_CELLS
+    _require(cur_L == L_CELLS)
 
     # 5. Final outward-rounded 50-digit interval division for boundary state v_L = e_0, v_R = e_0
     N_iv = T_L[0, 0]
     H_iv = H_L[0, 0]
-    assert N_iv.a > 0, f"Norm interval not strictly positive: {N_iv}"
+    _require(N_iv.a > 0, f"Norm interval not strictly positive: {N_iv}")
     e_iv = H_iv / (N_iv * mp.iv.mpf(48 * L_CELLS))
     # Certify the claimed upper bound -0.478618 (e_iv.b < -0.4786355 < -0.478618)
     claimed_hi_scaled = -478618
     claimed_hi_iv = mp.iv.mpf(claimed_hi_scaled) / mp.iv.mpf(1000000)
-    assert e_iv.b <= claimed_hi_iv.a, (
-        f"Upper bound certification failed: e_iv.b = {e_iv.b} > {claimed_hi_iv.a}"
+    _require(
+        e_iv.b <= claimed_hi_iv.a,
+        f"Upper bound certification failed: e_iv.b = {e_iv.b} > {claimed_hi_iv.a}",
     )
     return f"{claimed_hi_scaled // 1000000}.{claimed_hi_scaled % 1000000:06d}" if claimed_hi_scaled >= 0 else f"-{(-claimed_hi_scaled) // 1000000}.{(-claimed_hi_scaled) % 1000000:06d}"
 
@@ -5199,7 +5226,7 @@ def certify_upper_bound(intra_bonds, inter_bonds, q_cell):
 def main():
     lo_frac = certify_lower_bound_exact()
     claimed_lo = Fraction(-539443, 1000000)
-    assert lo_frac >= claimed_lo, f"Lower bound failed: {lo_frac} < {claimed_lo}"
+    _require(lo_frac >= claimed_lo, f"Lower bound failed: {lo_frac} < {claimed_lo}")
     intra_bonds, inter_bonds = verify_tiling_and_bonds()
     q_cell = decode_mps_tensors()
     hi_str = certify_upper_bound(intra_bonds, inter_bonds, q_cell)
