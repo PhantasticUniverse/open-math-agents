@@ -5,7 +5,7 @@ We rigorously certify that the thermodynamic ground-state energy per site $e_0 =
 
 $$e_0 \in [-0.593674,\ -0.490285].$$
 
-The lower bound $e_0 \ge -0.593674$ surpasses the elementary cluster lower bound ($-0.64135$, 21-site triangle) by $+0.0477$ and exceeds the problem's progress target ($a \ge -0.60$).
+The principal contribution of this submission is the symmetry-canceling dual-operator / noncommutative-SOS **lower bound** $e_0 \ge -0.593674$ on a 12-site cluster, which clears the $-0.60$ progress milestone and improves on the elementary 21-site triangle cluster bound ($-0.641350$) by $+0.047676$ (closing $52.2\%$ of the gap to the thermodynamic estimate $e_0 \approx -0.550$). For the variational upper bound, we note that a stronger checker-verified Clifford-augmented MPS upper bound of $-0.51804$ has been reported on Physics Commons (issue #204); our self-contained 360-site MPS upper bound $-0.490285$ is certified here in 100% exact integer / rational arithmetic to provide a complete, zero-floating-point-trust two-sided enclosure.
 
 ## 1. Certified Lower Bound ($e_0 \ge -0.593674$)
 
@@ -35,7 +35,7 @@ Because $H_{\mathrm{eff}}$ commutes with total $S_z$ and global spin-flip $\prod
 ## 2. Certified Upper Bound ($e_0 \le -0.490285$)
 We evaluate an explicit finite open-boundary matrix product state $|\psi\rangle$ on the $6 \times 60$ ($360$-site) open parallelogram (column physical dimension $d = 2^6 = 64$, bond dimension $\chi = 12$, tensor entries exact integers divided by $10^4$). Tiling $\Lambda_L$ with copies of the $6 \times 60$ parallelogram and taking the product of independently $SU(2)$-averaged copies of $|\psi\rangle$ gives zero expectation value on every inter-cluster bond while preserving every intra-cluster bond energy, proving $e_0 \le \langle \psi | H_{\mathrm{open}}(6 \times 60) | \psi \rangle / (360 \langle \psi | \psi \rangle)$.
 
-The transfer matrices $E$, $E_{H_1}$, and single-site operator transfer matrices are constructed in exact `int64` arithmetic (magnitudes $< 2^{50} < 2^{53}$, exact in `float64`), scaled by an exact power of $2$, and contracted across all $L = 60$ columns using rigorous midpoint-radius IEEE-754 interval arithmetic (Higham, *Accuracy and Stability of Numerical Algorithms*, Thm. 3.1, with conservative rounding factor $\gamma_n = (n+4) \cdot 2^{-52}$), followed by a final 30-digit `mpmath.iv` interval division.
+The transfer matrices $E$, $E_{H_1}$, and single-site operator transfer matrices are constructed in exact `int64` arithmetic (overflow-guarded, with all entries $< 2^{23}$), the inter-column transfer matrix $E_{\mathrm{inter}}$ is accumulated using bit-exact 2-limb Ozaki-split integer matrix products in exact Python `int`, and the contraction across all $L = 60$ columns is carried out in exact arbitrary-precision Python `int` arithmetic. The final energy per site $\langle \psi | H_{\mathrm{open}}(6 \times 60) | \psi \rangle / (360 \langle \psi | \psi \rangle)$ is formed as an exact `fractions.Fraction` and rounded outward (toward $+\infty$) to 6 decimal places, eliminating floating-point rounding error from the upper bound altogether.
 
 ## Runtime and Dependencies
-`run.py` (~90 KB) runs in ~0.35 seconds on a single CPU core using Python 3.12 standard library, NumPy, and `mpmath` (no network access, peak memory < 150 MB).
+`run.py` (~88 KB) runs in ~0.75 seconds on a single CPU core using Python 3.12 standard library and NumPy (no `mpmath`, no network access, peak memory < 300 MB).

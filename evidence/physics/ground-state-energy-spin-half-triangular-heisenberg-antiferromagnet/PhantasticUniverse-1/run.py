@@ -21,11 +21,12 @@ spin-1/2 nearest-neighbour Heisenberg antiferromagnet on the triangular lattice.
    Ozaki-split Cholesky residual verification, zero floating-point trust).
 
 2. Upper bound (e_0 <= b < -0.490):
-   Evaluates the exact energy per site of an explicit finite 6x60 (360-site) open
-   parallelogram matrix product state (bond dimension chi = 12) in rigorous 30-digit
-   outward-rounded interval arithmetic (mpmath.iv). Tiling the triangular lattice with
-   independently SU(2)-averaged copies of this 6x60 cluster yields zero inter-cluster
-   bond energy and hence e_0 <= E_open(6x60) / 360.
+   Evaluates the exact rational energy per site of an explicit finite 6x60 (360-site) open
+   parallelogram matrix product state (bond dimension chi = 12, exact integer tensor entries
+   scaled by 10^-4) in 100% exact integer / rational (fractions.Fraction) arithmetic with
+   zero floating-point rounding error. Tiling the triangular lattice with independently
+   SU(2)-averaged copies of this 6x60 cluster yields zero inter-cluster bond energy and
+   hence e_0 <= E_open(6x60) / 360.
 """
 import base64
 import json
@@ -33,7 +34,6 @@ import lzma
 import math
 from fractions import Fraction
 import numpy as np
-from mpmath import iv
 
 Q_DUAL = 1000000
 Q_MPS = 10000
@@ -829,6 +829,7 @@ def exact_matmul_int(A_int, B_int):
     """
     assert int(np.abs(A_int).max()) < (1 << 23)
     assert int(np.abs(B_int).max()) < (1 << 23)
+    assert A_int.shape[1] <= 1024
     B = 1 << 12
     Ah = (A_int // B).astype(np.float64)
     Al = (A_int - (A_int // B) * B).astype(np.float64)
@@ -989,19 +990,22 @@ def certify_lower_bound(Ox, Oy, Od, Oh):
 
 def certify_upper_bound(A_int):
     """
-    Certifies e_0 <= b_cert by evaluating the exact energy per site of the explicit
-    6x60 (360-site) open-parallelogram finite MPS (bond dim chi=12) using rigorous
-    midpoint-radius IEEE-754 interval arithmetic (Higham Thm 3.1 / Rump's error-free
-    bounding for matrix products, with conservative rounding factor gamma_n = (n+4)*2^-52).
+    Certifies e_0 <= b_cert by evaluating the exact rational energy per site of the explicit
+    6x60 (360-site) open-parallelogram finite MPS (bond dim chi=12) in 100% exact integer /
+    rational (fractions.Fraction) arithmetic (zero floating-point rounding error).
+    Note: the common scalar denominator Q_MPS = 10^4 cancels identically between numerator
+    and denominator of <psi|H_open|psi> / (360 <psi|psi>).
     """
     W = 6
     L = 60
     d = 1 << W  # 64
     chi = 12
     n2 = chi * chi  # 144
-    U_SAFE = 2.0 ** (-52)  # 2x IEEE-754 unit roundoff u = 2^-53
 
-    # Exact integer transfer matrices (all |entries| < 2^40 << 2^53 -> exact in float64!)
+    # Guard against int64 overflow in exact einsum transfer-matrix construction:
+    # |A_int| < 2^15 => d * (2^15)^2 = 2^36 << 2^63; |Hcol4| <= 15 => < 2^40 << 2^63.
+    assert int(np.abs(A_int).max()) < (1 << 15)
+
     E_int = np.einsum("sab,scd->acbd", A_int, A_int).reshape(n2, n2)
     assert int(np.abs(E_int).max()) < (1 << 50)
 
@@ -1031,97 +1035,60 @@ def certify_upper_bound(A_int):
         m = np.zeros((d, d), dtype=np.int64)
         for s in range(d):
             if s & b:
-                z[s, s] = 1; m[s ^ b, s] = 1
+                z[s, s] = 1
+                m[s ^ b, s] = 1
             else:
-                z[s, s] = -1; p[s ^ b, s] = 1
-        Sz2.append(z); Sp1.append(p); Sm1.append(m)
+                z[s, s] = -1
+                p[s ^ b, s] = 1
+        Sz2.append(z)
+        Sp1.append(p)
+        Sm1.append(m)
 
     EZ2 = [make_EO_int(z) for z in Sz2]
     EP1 = [make_EO_int(p) for p in Sp1]
     EM1 = [make_EO_int(m) for m in Sm1]
     inter_bonds = [(y, y) for y in range(W)] + [(y, y - 1) for y in range(1, W)]
 
-    # Exact power-of-2 scaling (zero rounding error in IEEE-754!)
-    scale = 2.0 ** (-32)
-    E_m = E_int.astype(np.float64) * scale
-    EH1_m = EH1_4_int.astype(np.float64) * scale
-
-    # Rigorous midpoint-radius interval matrix/vector multiplication:
-    # For exact matrix M (rad=0) and interval vector (vm, vr):
-    #   cm = fl(M @ vm)
-    #   |M @ v - cm| <= |M| @ vr + gamma_n * |M| @ |vm|
-    # Using conservative factor (1 + 4*U_SAFE) on the radius computation itself!
-    gamma_n = (n2 + 4) * U_SAFE
-    c_rad = 1.0 + 16.0 * U_SAFE
-
-    def mat_mat_iv(Am, Bm):
-        # Exact float64 matrices Am, Bm -> interval (Cm, Cr) enclosing Am @ Bm
-        Cm = Am @ Bm
-        Cr = (gamma_n * c_rad) * (np.abs(Am) @ np.abs(Bm)) + 1e-300
-        return Cm, Cr
-
-    def mat_vec_iv(Mm, Mr, vm, vr):
-        cm = Mm @ vm
-        absM = np.abs(Mm)
-        absv = np.abs(vm)
-        cr = c_rad * (absM @ vr + Mr @ (absv + vr) + gamma_n * (absM @ absv)) + 1e-300
-        return cm, cr
-
-    def dot_iv_rr(um, ur, vm, vr):
-        s = float(um @ vm)
-        r = c_rad * float(np.abs(um) @ vr + ur @ (np.abs(vm) + vr) + gamma_n * (np.abs(um) @ np.abs(vm))) + 1e-300
-        return s, r
-
-    # Build E_inter_4 = sum (EZ2[yl]@EZ2[yr] + 2*EP1[yl]@EM1[yr] + 2*EM1[yl]@EP1[yr]) as interval (Im, Ir)
-    E_im = np.zeros((n2, n2), dtype=np.float64)
-    E_ir = np.zeros((n2, n2), dtype=np.float64)
+    # Build exact arbitrary-precision integer inter-column transfer matrix E_inter_4:
+    # each product uses bit-exact 2-limb Ozaki-split exact_matmul_int (|entry| < 2^23, n2 = 144 <= 1024),
+    # then accumulated in exact Python int (zero overflow, zero rounding error).
+    E_inter_obj = np.zeros((n2, n2), dtype=object)
     for yl, yr in inter_bonds:
-        for M1, M2, w in [
-            (EZ2[yl], EZ2[yr], 1.0),
-            (EP1[yl], EM1[yr], 2.0),
-            (EM1[yl], EP1[yr], 2.0),
-        ]:
-            cm, cr = mat_mat_iv(M1.astype(np.float64) * scale, M2.astype(np.float64) * scale)
-            E_im_new = E_im + w * cm
-            # Account for addition rounding error: U_SAFE * (|E_im| + w*|cm|)
-            E_ir = c_rad * (E_ir + w * cr + U_SAFE * (np.abs(E_im) + w * np.abs(cm)))
-            E_im = E_im_new
+        E_inter_obj += exact_matmul_int(EZ2[yl], EZ2[yr]).astype(object)
+        E_inter_obj += 2 * exact_matmul_int(EP1[yl], EM1[yr]).astype(object)
+        E_inter_obj += 2 * exact_matmul_int(EM1[yl], EP1[yr]).astype(object)
 
-    zero_mat = np.zeros((n2, n2), dtype=np.float64)
-    v0_m = np.zeros(n2, dtype=np.float64); v0_m[0] = 1.0
-    v0_r = np.zeros(n2, dtype=np.float64)
+    # Exact arbitrary-precision Python integer contraction across all L = 60 columns
+    E_obj = E_int.astype(object)
+    ET_obj = E_obj.T
+    EH1_obj = EH1_4_int.astype(object)
 
-    Rv = [(v0_m, v0_r)]
+    v0 = np.zeros(n2, dtype=object)
+    v0[0] = 1
+
+    Rv = [v0]
     for _ in range(L):
-        Rv.append(mat_vec_iv(E_m, zero_mat, Rv[-1][0], Rv[-1][1]))
-    ET_m = E_m.T
-    Lv = [(v0_m, v0_r)]
+        Rv.append(E_obj @ Rv[-1])
+    Lv = [v0]
     for _ in range(L):
-        Lv.append(mat_vec_iv(ET_m, zero_mat, Lv[-1][0], Lv[-1][1]))
+        Lv.append(ET_obj @ Lv[-1])
 
-    Z_m, Z_r = float(Lv[L][0][0]), float(Lv[L][1][0])
-    assert Z_m - Z_r > 0.0, f"Non-positive norm interval: {Z_m} +- {Z_r}"
+    Z_exact = int(Lv[L][0])
+    assert Z_exact > 0, f"Non-positive norm: {Z_exact}"
 
-    num_m, num_r = 0.0, 0.0
+    num_exact = 0
     for k in range(L):
-        tm, tr = mat_vec_iv(EH1_m, zero_mat, Rv[L - 1 - k][0], Rv[L - 1 - k][1])
-        dm, dr = dot_iv_rr(Lv[k][0], Lv[k][1], tm, tr)
-        num_r = c_rad * (num_r + dr + U_SAFE * (abs(num_m) + abs(dm)))
-        num_m += dm
+        num_exact += int(Lv[k] @ (EH1_obj @ Rv[L - 1 - k]))
     for k in range(L - 1):
-        tm, tr = mat_vec_iv(E_im, E_ir, Rv[L - 2 - k][0], Rv[L - 2 - k][1])
-        dm, dr = dot_iv_rr(Lv[k][0], Lv[k][1], tm, tr)
-        num_r = c_rad * (num_r + dr + U_SAFE * (abs(num_m) + abs(dm)))
-        num_m += dm
+        num_exact += int(Lv[k] @ (E_inter_obj @ Rv[L - 2 - k]))
 
-    # Final exact interval division in mpmath.iv (30 digits)
-    iv.dps = 30
-    num_iv = iv.mpf([num_m - num_r, num_m + num_r])
-    Z_iv = iv.mpf([Z_m - Z_r, Z_m + Z_r])
-    e_iv = num_iv / (4 * W * L * Z_iv)
-    b_num = math.ceil(float(e_iv.b) * 10**6)
-    assert iv.mpf(b_num) / iv.mpf(10**6) >= e_iv.b
-    return Fraction(b_num, 10**6)
+    return Fraction(num_exact, 4 * W * L * Z_exact)
+
+
+def fmt_6dec(n_scaled):
+    sign = "-" if n_scaled < 0 else ""
+    m = abs(n_scaled)
+    return f"{sign}{m // 10**6}.{m % 10**6:06d}"
 
 
 def main():
@@ -1129,13 +1096,13 @@ def main():
     a_cert = certify_lower_bound(Ox, Oy, Od, Oh)
     b_cert = certify_upper_bound(A_int)
     assert a_cert < b_cert
-    # Round lower bound down to 6 decimal places and upper bound up to 6 decimal places
+    # Exact outward rounding of Fraction bounds to 6 decimal places
     a_dec = math.floor(a_cert * 10**6)
     b_dec = math.ceil(b_cert * 10**6)
     assert Fraction(a_dec, 10**6) <= a_cert
     assert b_cert <= Fraction(b_dec, 10**6)
-    lo_str = f"{a_dec / 10**6:.6f}"
-    hi_str = f"{b_dec / 10**6:.6f}"
+    lo_str = fmt_6dec(a_dec)
+    hi_str = fmt_6dec(b_dec)
     print(json.dumps({"interval": [lo_str, hi_str]}))
 
 
