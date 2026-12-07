@@ -27,6 +27,11 @@ import math
 from fractions import Fraction
 import numpy as np
 
+def _require(cond, msg="Certification guard failed"):
+    if not cond:
+        raise RuntimeError(msg)
+
+
 # Exact integer 16-site C16_hex16 dual-operator lower-bound certificate (Q_TOT = 40000)
 LB_Q_TOT = 40000
 LB_MU_INT = -371034
@@ -179,7 +184,7 @@ def decode_mps():
                 break
             shift += 7
         vals[idx] = -(zz >> 1) - 1 if (zz & 1) else (zz >> 1)
-    assert pos == len(raw)
+    _require(pos == len(raw))
     return np.array(vals, dtype=np.int64).reshape(64, 12, 12)
 
 
@@ -189,9 +194,9 @@ def exact_matmul_int(A_int, B_int):
     and inner dim <= 1024, using 2-limb 12-bit Ozaki splitting in IEEE-754 float64.
     Each partial product has max magnitude <= 1024 * 2^24 = 2^34 << 2^53 (zero rounding!).
     """
-    assert int(np.abs(A_int).max()) < (1 << 23)
-    assert int(np.abs(B_int).max()) < (1 << 23)
-    assert A_int.shape[1] <= 1024
+    _require(int(np.abs(A_int).max()) < (1 << 23))
+    _require(int(np.abs(B_int).max()) < (1 << 23))
+    _require(A_int.shape[1] <= 1024)
     B = 1 << 12
     Ah = (A_int // B).astype(np.float64)
     Al = (A_int - (A_int // B) * B).astype(np.float64)
@@ -203,10 +208,10 @@ def exact_matmul_int(A_int, B_int):
     P_lh = np.rint(Al @ Bh).astype(np.int64)
     P_ll = np.rint(Al @ Bl).astype(np.int64)
     # Verify exactness of float64 integers (no fractional part!)
-    assert np.array_equal(Ah @ Bh, P_hh.astype(np.float64))
-    assert np.array_equal(Ah @ Bl, P_hl.astype(np.float64))
-    assert np.array_equal(Al @ Bh, P_lh.astype(np.float64))
-    assert np.array_equal(Al @ Bl, P_ll.astype(np.float64))
+    _require(np.array_equal(Ah @ Bh, P_hh.astype(np.float64)))
+    _require(np.array_equal(Ah @ Bl, P_hl.astype(np.float64)))
+    _require(np.array_equal(Al @ Bh, P_lh.astype(np.float64)))
+    _require(np.array_equal(Al @ Bl, P_ll.astype(np.float64)))
     return P_hh * (B * B) + (P_hl + P_lh) * B + P_ll
 
 
@@ -251,7 +256,7 @@ def certify_lower_bound_exact():
     H19 = sorted([(x, y) for x in range(-3, 4) for y in range(-3, 4) if d2_tri((x, y), (0, 0)) <= 4])
     C16 = sorted([p for p in H19 if p not in {(2, 0), (-2, 2), (0, -2)}])
     n = 16
-    assert len(C16) == 16
+    _require(len(C16) == 16)
     P = np.array(C16, dtype=np.int64)
     pset = {p: i for i, p in enumerate(C16)}
 
@@ -264,7 +269,7 @@ def certify_lower_bound_exact():
             if -1 not in perm and tuple(perm) not in seen:
                 seen.add(tuple(perm))
                 autos.append(tuple(perm))
-    assert len(autos) == 6
+    _require(len(autos) == 6)
 
     # 2. Verify EXACT infinite-lattice space-group orbit sums for 2-body and 4-body weights
     cls2 = {}
@@ -273,7 +278,7 @@ def certify_lower_bound_exact():
             ck = min((min(a[i], a[j]), max(a[i], a[j])) for a in autos)
             cls2.setdefault(ck, set()).add((i, j))
     keys2 = sorted(cls2.keys())
-    assert len(keys2) == len(LB_W2_INT)
+    _require(len(keys2) == len(LB_W2_INT))
 
     orb2_sums = {}
     for ci, ck in enumerate(keys2):
@@ -282,10 +287,10 @@ def certify_lower_bound_exact():
             o = (d2_tri(C16[i], C16[j]), canon_k(((C16[i], C16[j]),)))
             orb2_sums[o] = orb2_sums.get(o, 0) + w
     nn_orbs = [o for o in orb2_sums if o[0] == 1]
-    assert len(nn_orbs) == 1 and orb2_sums[nn_orbs[0]] == 3 * LB_Q_TOT
+    _require(len(nn_orbs) == 1 and orb2_sums[nn_orbs[0]] == 3 * LB_Q_TOT)
     for o, s in orb2_sums.items():
         if o[0] != 1:
-            assert s == 0, f"Non-NN 2-body orbit {o} has nonzero sum {s}"
+            _require(s == 0, f"Non-NN 2-body orbit {o} has nonzero sum {s}")
 
     sp4 = [(i, j) for i in range(n) for j in range(i + 1, n) if d2_tri(C16[i], C16[j]) <= 4]
     n_sp4 = len(sp4)
@@ -299,7 +304,7 @@ def certify_lower_bound_exact():
             ck = min(tuple(sorted((min(a[u], a[v]), max(a[u], a[v])) for (u, v) in ((i, j), (k, l)))) for a in autos)
             cls4.setdefault(ck, set()).add((a1, a2))
     keys4 = sorted(cls4.keys())
-    assert len(keys4) == len(LB_W4_INT)
+    _require(len(keys4) == len(LB_W4_INT))
 
     orb4_sums = {}
     W4_by_p = {}
@@ -307,13 +312,13 @@ def certify_lower_bound_exact():
         w = LB_W4_INT[ci]
         for (a1, a2) in cls4[ck]:
             (i, j), (k, l) = sp4[a1], sp4[a2]
-            assert len({i, j, k, l}) == 4
+            _require(len({i, j, k, l}) == 4)
             o = canon_k(((C16[i], C16[j]), (C16[k], C16[l])))
             orb4_sums[o] = orb4_sums.get(o, 0) + w
             if w != 0:
                 W4_by_p.setdefault(a1, []).append((a2, w))
     for o, s in orb4_sums.items():
-        assert s == 0, f"4-body orbit {o} has nonzero sum {s}"
+        _require(s == 0, f"4-body orbit {o} has nonzero sum {s}")
 
     # 3. Exact integer D_3 x Z_2 irreps on S_z = 0 (dim = C(16, 8) = 12,870)
     def compose(p, q):
@@ -342,7 +347,7 @@ def certify_lower_bound_exact():
     idx = np.full(1 << n, -1, dtype=np.int32)
     idx[st] = np.arange(len(st), dtype=np.int32)
     dim = len(st)
-    assert dim == 12870
+    _require(dim == 12870)
     mask16 = (1 << 16) - 1
 
     def perm_states(perm):
@@ -406,15 +411,24 @@ def certify_lower_bound_exact():
     def exact_llt_int64(L_int):
         B1 = 2048
         B2 = B1 * B1
-        assert int(np.max(np.abs(L_int))) < (1 << 32)
+        _require(int(np.max(np.abs(L_int))) < (1 << 32), "L_int exceeds 2^32 limb range")
         L0 = np.remainder(L_int, B1)
         L0[L0 >= B1 // 2] -= B1
         rem1 = (L_int - L0) // B1
         L1 = np.remainder(rem1, B1)
         L1[L1 >= B1 // 2] -= B1
         L2 = (rem1 - L1) // B1
-        assert np.all(np.abs(L0) <= B1 // 2) and np.all(np.abs(L1) <= B1 // 2) and np.all(np.abs(L2) <= B1)
-        assert np.array_equal(L0 + B1 * L1 + B2 * L2, L_int)
+        _require(
+            bool(np.all(np.abs(L0) <= B1 // 2) and np.all(np.abs(L1) <= B1 // 2) and np.all(np.abs(L2) <= B1)),
+            "Ozaki limb bounds violated",
+        )
+        _require(bool(np.array_equal(L0 + B1 * L1 + B2 * L2, L_int)), "Ozaki limb decomposition mismatch")
+        # Exact IEEE-754 float64 partial-product exactness (< 2^53) and int64 accumulation overflow guard
+        _require(L_int.shape[1] * (B1 * B1) < (1 << 53), "Partial product exceeds float64 exact integer range")
+        T = np.abs(L0) + B1 * np.abs(L1) + B2 * np.abs(L2)
+        tmax = int(np.max(T))
+        _require(T.shape[1] * tmax * tmax < (1 << 63), "Gram product int64 overflow bound exceeded")
+        llt_bound = int(np.max(np.sum(T * T, axis=1)))
         F0, F1, F2 = L0.astype(np.float64), L1.astype(np.float64), L2.astype(np.float64)
         P00 = np.rint(F0 @ F0.T).astype(np.int64)
         P01 = np.rint(F0 @ F1.T).astype(np.int64)
@@ -422,7 +436,8 @@ def certify_lower_bound_exact():
         P02 = np.rint(F0 @ F2.T).astype(np.int64)
         P12 = np.rint(F1 @ F2.T).astype(np.int64)
         P22 = np.rint(F2 @ F2.T).astype(np.int64)
-        return P00 + B1 * (P01 + P01.T) + B2 * (P11 + P02 + P02.T) + (B1 * B2) * (P12 + P12.T) + (B2 * B2) * P22
+        LLT = P00 + B1 * (P01 + P01.T) + B2 * (P11 + P02 + P02.T) + (B1 * B2) * (P12 + P12.T) + (B2 * B2) * P22
+        return LLT, llt_bound
 
     D_H = 16 * LB_Q_TOT
     tot_dim = 0
@@ -496,7 +511,7 @@ def certify_lower_bound_exact():
                     g11 = sum(a * a for a in va.values())
                     g22 = sum(a * a for a in vb.values())
                     g12 = sum(va[r] * vb[r] for r in va if r in vb)
-                    assert g11 > 0 and g11 * g22 - g12 * g12 > 0
+                    _require(g11 > 0 and g11 * g22 - g12 * g12 > 0)
                     u_col[0, imgs_p] = col_cnt
                     u_col[0, imgs_m] = col_cnt
                     u_col[1, imgs_p] = col_cnt + 1
@@ -512,13 +527,13 @@ def certify_lower_bound_exact():
         tot_dim += mult * db
         sig_target = sig if mult == 1 else +1
         for s_i in range(nslot):
-            assert np.array_equal(u_col[s_i, act_F], u_col[s_i]) and np.array_equal(u_val[s_i, act_F], f * u_val[s_i])
-            assert np.array_equal(u_col[s_i, act_sig], u_col[s_i]) and np.array_equal(u_val[s_i, act_sig], sig_target * u_val[s_i])
+            _require(np.array_equal(u_col[s_i, act_F], u_col[s_i]) and np.array_equal(u_val[s_i, act_F], f * u_val[s_i]))
+            _require(np.array_equal(u_col[s_i, act_sig], u_col[s_i]) and np.array_equal(u_val[s_i, act_sig], sig_target * u_val[s_i]))
             if mult == 1:
-                assert np.array_equal(u_col[s_i, act_R], u_col[s_i]) and np.array_equal(u_val[s_i, act_R], u_val[s_i])
+                _require(np.array_equal(u_col[s_i, act_R], u_col[s_i]) and np.array_equal(u_val[s_i, act_R], u_val[s_i]))
             else:
-                assert np.array_equal(u_col[s_i, act_R], u_col[s_i]) and np.array_equal(u_col[s_i, act_Rinv], u_col[s_i])
-                assert np.array_equal(u_val[s_i, act_R] + u_val[s_i, act_Rinv], -u_val[s_i])
+                _require(np.array_equal(u_col[s_i, act_R], u_col[s_i]) and np.array_equal(u_col[s_i, act_Rinv], u_col[s_i]))
+                _require(np.array_equal(u_val[s_i, act_R] + u_val[s_i, act_Rinv], -u_val[s_i]))
 
         G_d = np.zeros((db, db), dtype=np.int64)
         g_min_frac = None
@@ -583,21 +598,25 @@ def certify_lower_bound_exact():
                         if np.any(m):
                             np.add.at(H_b, (ca[m], cb[m]), w * va[m] * vb[m])
 
-        assert np.array_equal(H_b, H_b.T)
+        _require(np.array_equal(H_b, H_b.T))
         A_b = H_b - LB_MU_INT * G_d
         max_A = int(np.max(np.abs(A_b)))
-        assert max_A * (LB_C1_SCALE * LB_C1_SCALE) < (1 << 62)
+        _require(max_A * (LB_C1_SCALE * LB_C1_SCALE) < (1 << 62))
 
         L_f = np.linalg.cholesky(A_b.astype(np.float64))
+        _require(bool(np.all(np.isfinite(L_f))), "Non-finite Cholesky proposal")
+        _require(float(np.max(np.abs(L_f))) * LB_C1_SCALE < float(1 << 32), "Cholesky proposal exceeds int32 bound")
         L_int = np.rint(LB_C1_SCALE * L_f).astype(np.int64)
-        LLT = exact_llt_int64(L_int)
+        LLT, llt_bound = exact_llt_int64(L_int)
+        _require(max_A * (LB_C1_SCALE * LB_C1_SCALE) + llt_bound < (1 << 63), "Residual subtraction int64 overflow")
         R_b = (LB_C1_SCALE * LB_C1_SCALE) * A_b - LLT
+        _require(A_b.shape[0] * int(np.max(np.abs(R_b))) < (1 << 63), "Residual row-sum int64 overflow")
         norm_inf = int(np.max(np.sum(np.abs(R_b), axis=1)))
         lb_frac = (Fraction(LB_MU_INT, 1) - Fraction(norm_inf, LB_C1_SCALE * LB_C1_SCALE) / g_min_frac) / Fraction(D_H, 1)
         if worst_lb_frac is None or lb_frac < worst_lb_frac:
             worst_lb_frac = lb_frac
 
-    assert tot_dim == dim
+    _require(tot_dim == dim)
     return worst_lb_frac
 
 
@@ -617,10 +636,10 @@ def certify_upper_bound(A_int):
 
     # Guard against int64 overflow in exact einsum transfer-matrix construction:
     # |A_int| < 2^15 => d * (2^15)^2 = 2^36 << 2^63; |Hcol4| <= 15 => < 2^40 << 2^63.
-    assert int(np.abs(A_int).max()) < (1 << 15)
+    _require(int(np.abs(A_int).max()) < (1 << 15))
 
     E_int = np.einsum("sab,scd->acbd", A_int, A_int).reshape(n2, n2)
-    assert int(np.abs(E_int).max()) < (1 << 50)
+    _require(int(np.abs(E_int).max()) < (1 << 50))
 
     Hcol4 = np.zeros((d, d), dtype=np.int64)
     for y in range(W - 1):
@@ -635,7 +654,7 @@ def certify_upper_bound(A_int):
     def make_EO_int(O_int):
         OA = np.tensordot(O_int, A_int, axes=([1], [0]))
         M = np.einsum("sab,scd->acbd", A_int, OA).reshape(n2, n2)
-        assert int(np.abs(M).max()) < (1 << 50)
+        _require(int(np.abs(M).max()) < (1 << 50))
         return M
 
     EH1_4_int = make_EO_int(Hcol4)
@@ -687,7 +706,7 @@ def certify_upper_bound(A_int):
         Lv.append(ET_obj @ Lv[-1])
 
     Z_exact = int(Lv[L][0])
-    assert Z_exact > 0, f"Non-positive norm: {Z_exact}"
+    _require(Z_exact > 0, f"Non-positive norm: {Z_exact}")
 
     num_exact = 0
     for k in range(L):
@@ -710,11 +729,11 @@ def main():
     A_int = decode_mps()
     a_cert = certify_lower_bound_exact()
     b_cert = certify_upper_bound(A_int)
-    assert a_cert < b_cert
+    _require(a_cert < b_cert)
     a_dec = math.floor(a_cert * 10**6)
     b_dec = math.ceil(b_cert * 10**6)
-    assert Fraction(a_dec, 10**6) <= a_cert
-    assert b_cert <= Fraction(b_dec, 10**6)
+    _require(Fraction(a_dec, 10**6) <= a_cert)
+    _require(b_cert <= Fraction(b_dec, 10**6))
     lo_str = fmt_6dec(a_dec)
     hi_str = fmt_6dec(b_dec)
     print(json.dumps({"interval": [lo_str, hi_str]}))
