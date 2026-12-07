@@ -78,9 +78,11 @@ def format_directed_dec(q, decimals=16, mode="floor"):
     s = f"{sign}{ip}.{fp:0{decimals}d}"
     parsed = Fraction(s)
     if mode == "floor":
-        assert parsed <= q, f"Directed floor format failed: {parsed} > {q}"
+        if not (parsed <= q):
+            raise RuntimeError(f"Directed floor format failed: {parsed} > {q}")
     else:
-        assert parsed >= q, f"Directed ceil format failed: {parsed} < {q}"
+        if not (parsed >= q):
+            raise RuntimeError(f"Directed ceil format failed: {parsed} < {q}")
     return s
 
 # ---------------------------------------------------------------------------
@@ -227,12 +229,14 @@ def compute_moments_fast(R):
     return g0
 
 def startup_self_test():
-    """Verify symmetry reduction, exact C_6 Godsil identity, and H(m,n) matching counts."""
+    """Verify D_3 symmetry reduction against unsymmetrized DFS and exact C_6 Godsil identity."""
     # 1) Exact match between unsymmetrized and fast D_3-reduced DFS at R = 12
     m_ref = compute_moments_unsymmetrized(12)
     m_fast = compute_moments_fast(12)
-    assert m_ref == m_fast, "Symmetry-reduced DFS mismatch vs reference!"
-    assert m_fast[:7] == [1, 3, 15, 87, 543, 3543, 23817], f"Unexpected M[:7]: {m_fast[:7]}"
+    if m_ref != m_fast:
+        raise RuntimeError("Symmetry-reduced DFS mismatch vs reference!")
+    if m_fast[:7] != [1, 3, 15, 87, 543, 3543, 23817]:
+        raise RuntimeError(f"Unexpected M[:7]: {m_fast[:7]}")
 
     # 2) Godsil path-tree identity on single hexagon C_6
     visited = {0}
@@ -248,7 +252,8 @@ def startup_self_test():
                 for i in range(rem):
                     S[i] += ch[i]
         return poly_inv_1_minus_zS(S, rem)
-    assert dfs_c6(0, 7) == [1, 2, 6, 20, 70, 252, 922, 3404], "C_6 Godsil identity failed!"
+    if dfs_c6(0, 7) != [1, 2, 6, 20, 70, 252, 922, 3404]:
+        raise RuntimeError("C_6 Godsil identity failed!")
 
 # ---------------------------------------------------------------------------
 # 3. Gauss-Radau node finder & 120-digit mp.iv Hermite-Radau bound evaluator
@@ -296,7 +301,8 @@ def hermite_radau_bound_iv(M, nodes, endpoint):
     if endpoint not in (0, 8):
         raise ValueError(f"Endpoint must be 0 or 8, got {endpoint}")
     m = len(nodes)
-    assert len(M) >= 2 * m + 1
+    if len(M) < 2 * m + 1:
+        raise RuntimeError(f"Need at least {2 * m + 1} moments, got {len(M)}")
     # Verify nodes are strictly ordered inside (0, 8) as exact dyadic mpf points
     prev = Fraction(0)
     exact_nodes = []
@@ -342,7 +348,8 @@ def hermite_radau_bound_iv(M, nodes, endpoint):
     return total
 
 def run_certification(R=34, dps=120, verbose=True):
-    assert R % 2 == 0 and R >= 6
+    if R % 2 != 0 or R < 6:
+        raise ValueError(f"R must be an even integer >= 6, got {R}")
     t0 = time.time()
     mp.mp.dps = dps
     mp.iv.dps = dps
@@ -364,7 +371,8 @@ def run_certification(R=34, dps=120, verbose=True):
     ub_lo, ub_hi = ub_iv._mpi_
     lb_frac = mpf_to_fraction(lb_lo)
     ub_frac = mpf_to_fraction(ub_hi)
-    assert lb_frac < ub_frac, f"Inverted final enclosure: [{lb_frac}, {ub_frac}]"
+    if not (lb_frac < ub_frac):
+        raise RuntimeError(f"Inverted final enclosure: [{lb_frac}, {ub_frac}]")
 
     lo_str = format_directed_dec(lb_frac, decimals=16, mode="floor")
     hi_str = format_directed_dec(ub_frac, decimals=16, mode="ceil")
