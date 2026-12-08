@@ -614,6 +614,11 @@ def verify_contraction(betas_iv, c_iv, a_iv):
     for i in range(1, n_pre + 1):
         u_nodes.append(mp.iv.mpf(u1_val * (r_pre ** i)))
     idx_s_star = len(u_nodes) - 1
+    u_nodes[idx_s_star] = mp.iv.mpf(s_star)
+    require(
+        iv_lo(u_nodes[idx_s_star]) == s_star and iv_hi(u_nodes[idx_s_star]) == s_star,
+        "Contraction regime seam mismatch",
+    )
     n_geo = 180
     r_g = (mp.mpf('0.3') / s_star) ** (mp.mpf(1) / n_geo)
     for i in range(1, n_geo + 1):

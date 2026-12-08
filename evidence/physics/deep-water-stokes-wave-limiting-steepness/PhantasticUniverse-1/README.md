@@ -6,7 +6,7 @@ We prove rigorously that the limiting steepness $s_{\mathrm{ext}} = H / \lambda$
 
 $$s_{\mathrm{ext}} \in [0.14106348055,\; 0.14106348742], \qquad \text{width} = 6.870 \times 10^{-9} < 10^{-8}.$$
 
-This encloses the numerical benchmark value $0.14106348398\ldots$ to width $6.870 \times 10^{-9}$, meeting the target tolerance of $10^{-8}$. (Note: $s_{\mathrm{ext}}$ is the steepness of the extreme $120^\circ$-corner wave itself; the maximum steepness along the branch of smooth sub-extreme regular Stokes waves occurs slightly before the extreme limit and is a distinct, slightly larger quantity near $0.141063\ldots$.)
+This encloses the numerical benchmark value $0.14106348398\ldots$ to width $6.870 \times 10^{-9}$, meeting the target tolerance of $10^{-8}$, where $s_{\mathrm{ext}} = H / \lambda$ is the height-to-wavelength ratio of the extreme $120^\circ$-corner Stokes wave itself.
 
 ---
 
@@ -55,7 +55,7 @@ $$\tilde\theta(s) = \frac{\pi - s}{6} + \sum_{j=1}^{16} c_j \psi_{\beta_j}(s) + 
 with exponents $\beta_j \in \{m\alpha_1\}_{m=1}^6 \cup \{m\alpha_1+1\}_{m=1}^4 \cup \{\alpha_1+2, 2\alpha_1+2, \alpha_2, \alpha_2+\alpha_1, \alpha_2+1, \alpha_3\}$ and exact rational coefficients $c_j, a_k \in \mathbb{Q}$ satisfying exact cancellation of the ordinary linear term $-\frac{1}{6} + \sum_{k=1}^{20} k a_k = 0$ (verified in exact `fractions.Fraction` arithmetic).
 
 **Certified Positivity of $\tilde\theta$ on $(0, \pi)$.** Before invoking monotonicity of $\tilde f(t) = \int_0^t \sin\tilde\theta(u)\,du$, `run.py` certifies $0 < \tilde\theta(s) < 0.54 < \pi/2$ on all of $(0, \pi)$:
-- on $[0, 0.001]$ via an analytic power bound ($\tilde\theta \ge 0.5221$),
+- on $[0, 0.001]$ via an analytic power bound ($\tilde\theta \ge 0.52209$),
 - on $[0.001, 2.99]$ via 200 interval Taylor panels ($\tilde\theta \ge 0.02050$),
 - on $[2.99, \pi]$ (covering exact `mp.iv.pi`) via 40 interval derivative panels ($\tilde\theta'(s) \le -0.1192 < 0$), which combined with $\tilde\theta(\pi) = 0$ identically proves $\tilde\theta(s) > 0$ on $[2.99, \pi)$.
 
@@ -65,7 +65,7 @@ $$\mathcal{N}[\tilde\theta](s) - \tilde\theta(s) = \frac{1}{3\pi} \int_0^\pi K(s
 
 Because $K(s, t) > 0$ and $K(s, t) \le \log\left|\frac{s+t}{s-t}\right|$ for all $s, t \in (0, \pi)$ (since $x \mapsto \tan(x)/x$ is strictly increasing on $(0, \pi/2)$):
 
-1. **Crest interval $[0, t_0]$ ($t_0 = 10^{-6}$):** The leading $t^{\alpha_1 - 1}$ terms in $\frac{\sin\tilde\theta(t)}{\tilde f(t)} - \frac{1}{t}$ and $c_1\phi_{\alpha_1}(t)$ cancel identically by $\tan(\pi\alpha_1/2) = \sqrt{3}(\alpha_1 + 1)$, and the $O(1)$ term vanishes by $-\frac{1}{6} + \sum k a_k = 0$. For the fractional-power remainder of $\psi_{\alpha_1}(t)$, write $q(t) := \frac{2\sin(t/2)}{t} \in [1 - t^2/24, 1]$; since $\alpha_1 \in (0, 1)$, Bernoulli's inequality gives $0 \le 1 - q(t)^{\alpha_1} \le 1 - q(t) \le t^2/24$ (and even tighter $\alpha_1 t^2/24$ via convexity), while $|\sin(\alpha_1(\pi - t)/2) - \sin(\pi\alpha_1/2)| \le \frac{\alpha_1}{2}\cos(\pi\alpha_1/2)\,t \le 0.32\,\frac{\alpha_1}{2}\,t \le \frac{\alpha_1}{2}\,t$. Combining these bounds in `mpmath.iv` gives $|g(t)| \le C_{g,2}\,t^{2\alpha_1 - 1}$ on $(0, t_0]$, contributing $Y_0 \le 1.22 \times 10^{-11}$.
+1. **Crest interval $[0, t_0]$ ($t_0 = 10^{-6}$):** The leading $t^{\alpha_1 - 1}$ terms in $\frac{\sin\tilde\theta(t)}{\tilde f(t)} - \frac{1}{t}$ and $c_1\phi_{\alpha_1}(t)$ cancel identically by $\tan(\pi\alpha_1/2) = \sqrt{3}(\alpha_1 + 1)$, and the $O(1)$ term vanishes by $-\frac{1}{6} + \sum k a_k = 0$. For the fractional-power remainder of $\psi_{\alpha_1}(t)$, write $q(t) := \frac{2\sin(t/2)}{t} \in [1 - t^2/24, 1]$; since $\alpha_1 \in (0, 1)$, $0 \le 1 - q(t)^{\alpha_1} \le 1 - q(t) \le t^2/24$, while $\sup_{0 \le t \le t_0} |\cos(\alpha_1(\pi - t)/2)| < 0.32$ gives $|\sin(\alpha_1(\pi - t)/2) - \sin(\pi\alpha_1/2)| \le 0.32\,\frac{\alpha_1}{2}\,t$, and combining both errors yields $0.32\,\frac{\alpha_1}{2}\,t + \frac{t^2}{24} \le \frac{\alpha_1}{2}\,t + \frac{\alpha_1}{24}\,t^2$ throughout $[0, t_0]$ for the certified $\alpha_1$. Combining these bounds in `mpmath.iv` gives $|g(t)| \le C_{g,2}\,t^{2\alpha_1 - 1}$ on $(0, t_0]$, contributing $Y_0 \le 1.221 \times 10^{-11}$.
 2. **Graded region $[10^{-6}, 0.3]$ (500 geometric panels) and smooth region $[0.3, \pi]$ (220 uniform panels, right endpoint exact `mp.iv.pi`):** On each panel $[a, b]$ we propagate $\tilde f$ and bound $\sup_{t \in [a, b]} |g(t)|$ via order-6 Taylor jets with outward-rounded Lagrange remainder in `mpmath.iv`. Using $\sup_s \frac{1}{3\pi}\int_a^b K(s, t)\,dt \le \frac{b-a}{3\pi}(\log\frac{4b}{b-a} + 1)$ on the geometric panels and $\sup_s \frac{1}{3\pi}\int_0^\pi K(s, t)\,dt = \frac{4G}{3\pi} < \frac{4 \cdot (916/1000)}{3\pi}$ (where $G < 916/1000$ is certified in `run.py` by an exact alternating `Fraction` sum to $n = 100$) on $[0.3, \pi]$, we certify
 
 $$\|\mathcal{N}[\tilde\theta] - \tilde\theta\|_\infty \le Y = Y_0 + Y_{\mathrm{geo}} + Y_{\mathrm{unif}} \le 2.7589 \times 10^{-10}.$$
@@ -80,7 +80,7 @@ $$D\mathcal{N}[\theta](\eta)(s) = \frac{1}{3\pi} \int_0^\pi \cos\theta(u)\,M_\th
 
 We bound $\|D\mathcal{N}[\tilde\theta]\|_{L^\infty \to L^\infty}$ in two regimes:
 
-- **Small $s \in (0, s_*]$ ($s_* = 0.005$, cutoff $U_{\mathrm{cut}} \approx 0.0505$):** Compare $M_{\tilde\theta}(s, u)$ to the exact half-line scaling kernel $M_0(s, u) = -\frac{2}{s}\log|1 - s^2/u^2|$ (whose $L^1$ norm against $\frac{\cos(\pi/6)}{3\pi}$ is exactly $\frac{4\operatorname{arsinh}(1)}{\sqrt{3}\pi} \approx 0.64790$). For the kernel difference $K_\infty(s, t) - K(s, t) = q(|s-t|/2) - q((s+t)/2)$ with $q(x) := \log(\sin x / x)$, `run.py` enforces the cutoff $(s_* + U_{\mathrm{cut}})/2 \le 0.03$. On $|x| \le 0.03$, $q'(0) = 0$ and $|q''(x)| = |1/x^2 - 1/\sin^2 x| < 0.34$, so $|q'(x)| \le 0.34\,x$, giving $0 \le K_\infty(s, t) - K(s, t) \le 0.17\bigl((s+t)^2/4 - (s-t)^2/4\bigr) = 0.17\,s t$; integrating $\frac{2}{u}(0.17 s u) + u \cdot \frac{2}{u^2}(0.17 s u)$ over $(0, U_{\mathrm{cut}}]$ yields the factor $4 \cdot 0.17 = 0.68$. Combined with profile deviation, truncation, and tail $[U_{\mathrm{cut}}, \pi]$ in `mpmath.iv`, this gives $L_{3\mathrm{A}} \le 0.86353$.
+- **Small $s \in (0, s_*]$ ($s_* = 0.005$, cutoff $U_{\mathrm{cut}} \approx 0.0505$):** Compare $M_{\tilde\theta}(s, u)$ to the exact half-line scaling kernel $M_0(s, u) = -\frac{2}{s}\log|1 - s^2/u^2|$ (whose $L^1$ norm against $\frac{\cos(\pi/6)}{3\pi}$ is exactly $\frac{4\log(1 + \sqrt{2})}{\sqrt{3}\pi} \approx 0.64790$). For the kernel difference $K_\infty(s, t) - K(s, t) = q(|s-t|/2) - q((s+t)/2)$ with $q(x) := \log(\sin x / x)$, `run.py` enforces the cutoff $(s_* + U_{\mathrm{cut}})/2 \le 0.03$. On $|x| \le 0.03$, $q'(0) = 0$ and $|q''(x)| = |1/x^2 - 1/\sin^2 x| < 0.34$, so $|q'(x)| \le 0.34\,x$, giving $0 \le K_\infty(s, t) - K(s, t) \le 0.17\bigl((s+t)^2/4 - (s-t)^2/4\bigr) = 0.17\,s t$; integrating $\frac{2}{u}(0.17 s u) + u \cdot \frac{2}{u^2}(0.17 s u)$ over $(0, U_{\mathrm{cut}}]$ yields the factor $4 \cdot 0.17 = 0.68$. Combined with profile deviation, truncation, and tail $[U_{\mathrm{cut}}, \pi]$ in `mpmath.iv`, this gives $L_{3\mathrm{A}} \le 0.86353$.
 - **Remaining $s \in [s_*, \pi]$:** Partitioning $[0, \pi]$ into $486$ panels with exact right endpoint `mp.iv.pi` (using $K(s, \pi) = 0$ identically and exact monotonicity of $K(s, t)$ on separated rectangles, closed-form logarithmic bounds on diagonal/adjacent panels, and integration by parts on $[0, u_1]$ with $u_1 = 5\times 10^{-5}$) yields $L_{3\mathrm{B}} \le 0.94850$.
 
 Thus $\|D\mathcal{N}[\tilde\theta]\|_{L^\infty \to L^\infty} \le L_0 \le 0.94850 < 1$. Adding the explicit Fubini Lipschitz perturbation bound $C_{\mathrm{lip}} r$ (using certified $c_f \ge 0.20273$), `run.py` verifies $L_{\mathrm{ball}} = L_0 + C_{\mathrm{lip}} r \le 0.94850 < 1$ and $Y + L_{\mathrm{ball}} r \le r$ at $r = 5.6242 \times 10^{-9}$.
@@ -110,7 +110,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -O -I run.py
 
 - C. J. Amick, L. E. Fraenkel & J. F. Toland (1982), *On the Stokes conjecture for the wave of extreme form*, Acta Math. 148, 193–214.
 - L. E. Fraenkel (2007), *A constructive existence proof for the extreme Stokes wave*, Arch. Ration. Mech. Anal. 183, 187–214.
-- L. E. Fraenkel & P. J. Harwin (2010), *A uniqueness theorem for the extreme Stokes wave*, Eur. J. Appl. Math. 21(4–5), 399–422.
+- L. E. Fraenkel & P. J. Harwin (2010), *On the local uniqueness and the profile of the extreme Stokes wave*, Eur. J. Appl. Math. 21(2), 137–163.
 - K. Kobayashi (2010), *On the global uniqueness of Stokes' wave of extreme form*, IMA J. Appl. Math. 75(5), 647–675.
 - N. G. Kuznetsov (2020), *A tale of two Nekrasov's integral equations*, `arXiv:2009.01754`.
 - B. Deconinck, S. A. Dyachenko, P. M. Lushnikov & A. Semenova (2023), *The instability of near-extreme Stokes waves*, PNAS 120(32) / `arXiv:2211.05473`.
