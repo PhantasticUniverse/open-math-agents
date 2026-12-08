@@ -28,7 +28,7 @@ At each internal vertex $v$ reached along an incoming edge $u \to v$, there are 
 $$\mathrm{L} < \mathrm{R} < \mathrm{S}.$$
 Whenever a self-avoiding walk $v_0, v_1, \dots, v_m$ reaches a vertex $v_m$ adjacent to an earlier vertex $v_i$ ($i \le m - 2$), the leaf copy of $v_i$ closing the cycle $v_i \to v_{i+1} \to \dots \to v_m \to v_i$ of length $m - i + 1$ is fixed **occupied** if $v_{i+1} <_{\sigma_{v_i}} v_m$ and **unoccupied** otherwise. An occupied leaf forces its parent $v_m$ to be unoccupied, pruning the entire subtree rooted at $v_m$.
 
-For any even integer $L \ge 4$, we construct the finite-memory branching matrix $M_L^{\mathrm{rel}}$ whose states are turn suffixes $(t_1, \dots, t_s)$ of walks avoiding self-intersections and avoiding occupied cycle-closing leaves of cycle length $\le L$, retaining the minimal suffix such that $s + |x_s - x_0|_1 \le L$. Every state—including $0$-child leaf states—is preserved (no dead-end pruning), and the four subtrees rooted at the four children of the origin in $T_{\mathrm{saw}}^{\sigma}(\mathbb{Z}^2)$ each belong to the tree family $\mathcal{F}_{\le M_L^{\mathrm{rel}}}$ (cycles closing at the origin only prune further, never adding vertices). Exact bisimulation partition refinement (Vera, Vigoda & Yang 2013, Definition 4 & Lemma 3) reduces $M_L^{\mathrm{rel}}$ to a minimal matrix $B_L$ satisfying $\mathcal{F}_{\le B_L} = \mathcal{F}_{\le M_L^{\mathrm{rel}}}$; `run.py` independently re-verifies Definition 4 row-by-row for every raw state.
+For any even integer $L \ge 4$, we construct the finite-memory branching matrix $M_L^{\mathrm{rel}}$ whose states are turn suffixes $(t_1, \dots, t_s)$ of walks avoiding self-intersections and avoiding occupied cycle-closing leaves of cycle length $\le L$, retaining the longest suffix satisfying the cutoff condition $s + \|x_s - x_0\|_1 \le L$. Pruning the oldest prefix vertex $v_i$ is sound because the cycle-length lower bound $D_i(m) := (m - i) + \|v_m - v_i\|_1$ satisfies $D_i(m + 1) \ge D_i(m)$ at every forward step (each step increases $m - i$ by $+1$ and changes $\|v_m - v_i\|_1$ by $\pm 1$), so once $D_i(m) > L$, the vertex $v_i$ can never participate in a future cycle of length $\le L$. Every state—including $0$-child leaf states—is preserved (no dead-end pruning), and the four subtrees rooted at the four children of the origin in $T_{\mathrm{saw}}^{\sigma}(\mathbb{Z}^2)$ each belong to the tree family $\mathcal{F}_{\le M_L^{\mathrm{rel}}}$ (cycles closing at the origin only prune further, never adding vertices). Exact bisimulation partition refinement (Vera, Vigoda & Yang 2013, Definition 4 & Lemma 3) reduces $M_L^{\mathrm{rel}}$ to a minimal matrix $B_L$ satisfying $\mathcal{F}_{\le B_L} = \mathcal{F}_{\le M_L^{\mathrm{rel}}}$; `run.py` independently re-verifies Definition 4 row-by-row for every raw state.
 
 | $L$ | Raw states | Bisimulation states ($B_L$) |
 |---:|---:|---:|
@@ -57,12 +57,12 @@ and for any target bin $b_0$ intersecting this $u_i$-interval,
 $$1 - \alpha_i \le \min\!\left(1 - e^{-(b_0 + 1) h},\; 1 - \frac{1}{1 + \lambda_{\mathrm{hi}} e^{-B h}}\right) =: F_{\mathrm{up}}(B, b_0).$$
 Crucially, the worst-case child sum depends on $(b_1, \dots, b_{d_i})$ **only through their sum $B$**:
 $$M_i[B] := \max_{b_1 + \dots + b_{d_i} = B} \sum_{j=1}^{d_i} C_{t(j), b_j},$$
-which is computed **exactly** in $O(G^2)$ integer operations via two 1D max-plus convolutions (reducing the $O(G^3)$ constraint count of Vera–Vigoda–Yang Theorem 4 by a factor of $G$ with zero relaxation loss).
+which is computed **exactly** in $O(G^2)$ integer operations via two 1D max-plus convolutions (reducing the $O(G^3)$ constraint count of Vera–Vigoda–Yang Theorem 4 by a factor of $G$ with zero relaxation loss relative to grouping the chosen binwise constraints).
 
-In `run.py`, a heuristic floating-point max-plus Perron–Frobenius iteration proposes a candidate potential $\Psi$, which is then quantized to positive integers $C_{i, b}$ and **independently verified** with zero trust in floating point:
-1. All transcendental quantities ($U$, $h$, $u_i$-intervals, and $F_{\mathrm{up}}(B, b_0)$) are enclosed in 50-digit outward-rounded interval arithmetic (`mpmath.iv`, writing $x/(1+x) = 1 - 1/(1+x)$ to eliminate interval dependency).
-2. Each $F_{\mathrm{up}}(B, b_0)$ is converted to an exact integer upper bound $F_{\mathrm{int}}(B, b_0)$ verified in `mpmath.iv` to satisfy $F_{\mathrm{int}}(B, b_0) / 10^{12} \ge F_{\mathrm{up}}(B, b_0)$.
-3. Every $M_i[B]$ is computed in exact `int64` arithmetic (bounded by $3 \times 10^{12} \ll 2^{63}-1$), and the strict inequality $F_{\mathrm{int}}(B, b_0) \cdot M_i[B] < 10^{12} \cdot C_{i, b_0}$ is checked in exact arbitrary-precision Python integer arithmetic for every type $i$, every bin $b_0$, and every intersecting sum $B$.
+In `run.py`, a heuristic floating-point max-plus Perron–Frobenius iteration proposes a candidate potential $\Psi$, which is then quantized to positive integers $C_{i, b}$ and **independently verified** in **transcendental-free pure integer arithmetic** (zero `mpmath`, zero floating-point trust):
+1. Set $r := e^{-h} = (1 + \lambda_{\mathrm{hi}})^{-1/G} \in (0, 1)$, so every bin $I_b$ in $u$-space is $\alpha \in [r^{b+1}, r^b]$ in $\alpha$-space. Writing $1 + \lambda_{\mathrm{hi}} = P/Q$, exact integer binary search encloses $r \in [r_{\mathrm{lo}} / 10^{60},\; r_{\mathrm{hi}} / 10^{60}]$ via $P \cdot r_{\mathrm{lo}}^G \le Q \cdot 10^{60 G} < P \cdot r_{\mathrm{hi}}^G$ with $r_{\mathrm{hi}} = r_{\mathrm{lo}} + 1$, and propagates all powers $r^k \in [p_{\mathrm{lo}}[k]/10^{60},\; p_{\mathrm{hi}}[k]/10^{60}]$ ($0 \le k \le 3G$) strictly via directed integer division.
+2. Bin intersection ($r^{b_0}(1 + \lambda_{\mathrm{hi}} r^B) \ge 1$ and $r^{b_0+1}(1 + \lambda_{\mathrm{lo}} r^{B+d}) \le 1$) is tested conservatively in exact integers, and each $F_{\mathrm{up}}(B, b_0) = \min(1 - r^{b_0+1},\; \lambda_{\mathrm{hi}} r^B / (1 + \lambda_{\mathrm{hi}} r^B))$ is enclosed from above by an exact integer ceiling $F_{\mathrm{int}}(B, b_0) / 10^{12} \ge F_{\mathrm{up}}(B, b_0)$ via directed integer division.
+3. Every $M_i[B]$ is computed in exact `int64` arithmetic: the verifier enforces $1 \le C_{i, b} \le 2 \times 10^{12}$, guaranteeing $M_i[B] \le 6 \times 10^{12} \ll 2^{63} - 1$. The strict contraction inequality $F_{\mathrm{int}}(B, b_0) \cdot M_i[B] < 10^{12} \cdot C_{i, b_0}$ is then checked in exact arbitrary-precision Python integer arithmetic for every type $i$, every bin $b_0$, and every intersecting sum $B$. Each logged $\gamma_{\max}$ is upward-rounded in exact integer arithmetic (`ceil(num * 10^6 / den) / 10^6`).
 
 A gap-free chain of 10 exact rational intervals covers $[1/3, 271/100]$:
 
@@ -74,11 +74,11 @@ A gap-free chain of 10 exact rational intervals covers $[1/3, 271/100]$:
 | $[11/5, 49/20]$ | $M_8^{\mathrm{rel}}$ | 86 | 64 | $0.998441$ |
 | $[49/20, 51/20]$ | $M_{10}^{\mathrm{rel}}$ | 296 | 64 | $0.999112$ |
 | $[51/20, 131/50]$ | $M_{10}^{\mathrm{rel}}$ | 296 | 256 | $0.998580$ |
-| $[131/50, 133/50]$ | $M_{12}^{\mathrm{rel}}$ | 1,136 | 256 | $0.999198$ |
+| $[131/50, 133/50]$ | $M_{12}^{\mathrm{rel}}$ | 1,136 | 256 | $0.999199$ |
 | $[133/50, 67/25]$ | $M_{12}^{\mathrm{rel}}$ | 1,136 | 256 | $0.998824$ |
 | $[67/25, 269/100]$ | $M_{12}^{\mathrm{rel}}$ | 1,136 | 512 | $0.999131$ |
-| $[269/100, 27/10]$ | $M_{12}^{\mathrm{rel}}$ | 1,136 | 512 | $0.998911$ |
-| $[27/10, 271/100]$ | $M_{14}^{\mathrm{rel}}$ | 4,525 | 256 | $0.999188$ |
+| $[269/100, 27/10]$ | $M_{12}^{\mathrm{rel}}$ | 1,136 | 512 | $0.998912$ |
+| $[27/10, 271/100]$ | $M_{14}^{\mathrm{rel}}$ | 4,525 | 256 | $0.999189$ |
 
 ---
 
@@ -88,8 +88,8 @@ Run the self-contained verifier with optimizations and isolated mode:
 ```bash
 python3 -O -I run.py
 ```
-- **Dependencies:** Python 3, `numpy`, `mpmath`.
-- **Runtime:** $\approx 119\ \mathrm{s}$ on a single core; peak RSS $\approx 184\ \mathrm{MB}$.
+- **Dependencies:** Python 3 stdlib and `numpy` (tested with `numpy==2.3.5` and `numpy==2.5.2`; zero `mpmath` or other transcendental libraries).
+- **Runtime:** Machine-dependent; $\approx 118\ \mathrm{s}$ on a single core (Apple Silicon), peak RSS $\approx 206\ \mathrm{MB}$.
 - **Output:** Final stdout line is `["271/100", "26753/5000"]`.
 - **Fail-closed checks:** Contains zero `assert` statements; every invariant raises `RuntimeError` if violated.
 
@@ -105,4 +105,4 @@ python3 -O -I run.py
 
 ---
 
-*AI-assistance disclosure: This verification code, proof exposition, and numerical search were developed with AI assistance; all mathematical inequalities are independently certified by the exact integer and 50-digit outward-rounded interval verifier in `run.py`.*
+*AI-assistance disclosure: This verification code, proof exposition, and numerical search were developed with AI assistance; all mathematical inequalities are independently certified by the transcendental-free pure-integer verifier in `run.py`.*

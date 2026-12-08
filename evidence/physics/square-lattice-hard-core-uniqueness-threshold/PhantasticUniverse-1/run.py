@@ -12,12 +12,14 @@ Method:
      quantize Psi_i to strictly positive integers C[i, b], and rigorously verify the
      Vera-Vigoda-Yang (2013) Lemma 2 / Theorem 4 contraction inequality for ALL
      lambda' in [lam_lo, lam_hi] and ALL continuous child marginals alpha_w in [1/(1+lambda'), 1]
-     using 50-digit outward-rounded mpmath.iv interval arithmetic and exact integer
+     using transcendental-free pure integer arithmetic (enclosing r = (1 + lam_hi)^(-1/G)
+     on a 10^60 integer grid via exact integer binary search) and exact int64/Python-int
      max-plus convolution.
   4. Combine our certified lower bound with the published upper bound lambda_u <= 53506/10000
      (Blanca, Chen, Galvin, Randall & Tetali, Combin. Probab. Comput. 28, 2019).
 
-Zero `assert` statements: all invariants fail closed with RuntimeError under `python3 -O -I`.
+Zero `assert` statements and zero transcendental libraries in the verification path:
+all invariants fail closed with RuntimeError under `python3 -O -I`.
 """
 
 import json
@@ -25,7 +27,6 @@ import math
 import sys
 from fractions import Fraction
 
-import mpmath
 import numpy as np
 
 # Cardinal directions: 0=E, 1=N, 2=W, 3=S
@@ -39,11 +40,11 @@ REL_RANKS = (2, 0, 1)
 UPPER_BOUND = Fraction(53506, 10000)
 
 # Certified target lower bound: 271/100 = 2.71 (beats Sinclair et al. 2017 record 2.538 by +0.172)
-# We also test 68/25 = 2.72 below; exact rational intervals are checked gap-free.
 TARGET_LOWER = Fraction(271, 100)
 
 C_SCALE = 10**12
 F_SCALE = 10**12
+R_SCALE = 10**60
 
 
 def build_and_verify_weitz_automaton(L, ranks=REL_RANKS):
@@ -269,11 +270,46 @@ def solve_candidate_psi(min_adj, lam_lo_f, lam_hi_f, G, iters, Psi_init=None):
     return gamma_hi, Psi
 
 
-def verify_interval_exact(min_adj, lam_lo, lam_hi, G, Psi_cand):
-    """100% rigorous verification of Vera-Vigoda-Yang Lemma 2 on ALL lam' in [lam_lo, lam_hi].
+def ceil_div(num, den):
+    """Exact upward-rounded integer division ceil(num / den) for num >= 0, den > 0."""
+    if den <= 0 or num < 0:
+        raise RuntimeError(f"Invalid ceil_div arguments: num={num}, den={den}")
+    return (num + den - 1) // den
 
-    Uses 50-digit outward-rounded mpmath.iv for all transcendental bounds and exact integer
-    arithmetic for max-plus convolutions and contraction comparisons. Raises RuntimeError on failure.
+
+def enclose_inv_root_int(lam_hi, G):
+    """Enclose r = (1 + lam_hi)^(-1/G) strictly in [r_lo / R_SCALE, r_hi / R_SCALE] via integer binary search.
+
+    Let 1 + lam_hi = P / Q with P = a + b, Q = b. Then
+        (n / R_SCALE)^G <= Q / P   <=>   P * n^G <= Q * R_SCALE^G.
+    """
+    P = lam_hi.numerator + lam_hi.denominator
+    Q = lam_hi.denominator
+    rhs = Q * (R_SCALE ** G)
+    lo = 0
+    hi = R_SCALE
+    while lo + 1 < hi:
+        mid = (lo + hi) // 2
+        if P * (mid ** G) <= rhs:
+            lo = mid
+        else:
+            hi = mid
+    r_lo = lo
+    r_hi = lo + 1
+    if not (P * (r_lo ** G) <= rhs < P * (r_hi ** G)):
+        raise RuntimeError(f"Failed to enclose (1 + {lam_hi})^(-1/{G}) on 10^60 integer grid")
+    if r_lo <= 0 or r_hi > R_SCALE:
+        raise RuntimeError(f"Out-of-range root enclosure [{r_lo}, {r_hi}]")
+    return r_lo, r_hi
+
+
+def verify_interval_exact(min_adj, lam_lo, lam_hi, G, Psi_cand):
+    """100% transcendental-free pure-integer verification of Vera-Vigoda-Yang Lemma 2 on [lam_lo, lam_hi].
+
+    Encloses r = (1 + lam_hi)^(-1/G) on a 10^60 integer grid via exact integer binary search,
+    propagates all powers r^k via directed integer division, checks bin intersections conservatively,
+    and verifies every contraction inequality in exact arbitrary-precision Python integers.
+    Raises RuntimeError on any failure.
     """
     if not (isinstance(lam_lo, Fraction) and isinstance(lam_hi, Fraction) and 0 < lam_lo <= lam_hi):
         raise RuntimeError(f"Invalid exact rational interval [{lam_lo}, {lam_hi}]")
@@ -281,7 +317,7 @@ def verify_interval_exact(min_adj, lam_lo, lam_hi, G, Psi_cand):
     if Psi_cand.shape != (k, G):
         raise RuntimeError(f"Candidate Psi shape {Psi_cand.shape} != ({k}, {G})")
 
-    # Quantize to strictly positive int64 integers
+    # Quantize to strictly positive int64 integers (1 <= C[i, b] <= 2 * C_SCALE => M_i[B] <= 6 * 10^12 < 2^63 - 1)
     mx = float(Psi_cand.max())
     if not (math.isfinite(mx) and mx > 0.0):
         raise RuntimeError("Candidate Psi has non-finite or non-positive maximum")
@@ -289,68 +325,57 @@ def verify_interval_exact(min_adj, lam_lo, lam_hi, G, Psi_cand):
     if int(C.min()) < 1 or int(C.max()) > C_SCALE * 2:
         raise RuntimeError("Quantized integer potential C out of positive safe range")
 
-    # 50-digit outward-rounded interval arithmetic for all transcendental terms
-    mpmath.iv.dps = 50
-    iv = mpmath.iv
-    lam_lo_iv = iv.mpf(lam_lo.numerator) / iv.mpf(lam_lo.denominator)
-    lam_hi_iv = iv.mpf(lam_hi.numerator) / iv.mpf(lam_hi.denominator)
-    lam_iv = iv.mpf([lam_lo_iv.a, lam_hi_iv.b])
+    # Enclose r = (1 + lam_hi)^(-1/G) and propagate powers r^0 .. r^(3G) via directed integer division
+    r_lo, r_hi = enclose_inv_root_int(lam_hi, G)
+    max_pow = 3 * G
+    p_lo = [0] * (max_pow + 1)
+    p_hi = [0] * (max_pow + 1)
+    p_lo[0] = R_SCALE
+    p_hi[0] = R_SCALE
+    for m in range(max_pow):
+        p_lo[m + 1] = (p_lo[m] * r_lo) // R_SCALE
+        p_hi[m + 1] = ceil_div(p_hi[m] * r_hi, R_SCALE)
 
-    U_iv = iv.log(1 + lam_hi_iv)
-    h_iv = U_iv / G
-    if not (h_iv.a > 0):
-        raise RuntimeError("Non-positive bin width h_iv")
+    a_lo, b_lo = lam_lo.numerator, lam_lo.denominator
+    a_hi, b_hi = lam_hi.numerator, lam_hi.denominator
+    R2 = R_SCALE * R_SCALE
+    b_hi_R = b_hi * R_SCALE
+    b_lo_R = b_lo * R_SCALE
+    b_hi_R2 = b_hi * R2
+    b_lo_R2 = b_lo * R2
 
-    # Precompute outward-rounded upper bound on (1 - alpha_i) for each bin b0
-    f_b0_up = []
-    b0_lo_arr = []
-    b0_hi_arr = []
-    for b0 in range(G):
-        b0_lo_arr.append((b0 * h_iv).a)
-        b0_hi_arr.append(((b0 + 1) * h_iv).b)
-        f_b0_iv = 1 - iv.exp(-((b0 + 1) * h_iv))
-        f_b0_up.append(f_b0_iv.b)
+    # Precompute exact integer upper bound on (1 - alpha_i) <= 1 - r^(b0 + 1) for each bin b0
+    f_b0_int = [ceil_div((R_SCALE - p_lo[b0 + 1]) * F_SCALE, R_SCALE) for b0 in range(G)]
 
     # For each degree d in (1, 2, 3), build exact integer upper-bound factor tables F_int[d][b0]
     B_lists = {}
     F_int_lists = {}
     for d in (1, 2, 3):
         maxB = d * (G - 1)
-        u_lo_B = []
-        u_hi_B = []
-        f_B_up = []
-        for B in range(maxB + 1):
-            S_B = iv.mpf([(B * h_iv).a, ((B + d) * h_iv).b])
-            exp_neg_S = iv.exp(-S_B)
-            prod_iv = lam_iv * exp_neg_S
-            u_i_iv = iv.log(1 + prod_iv)
-            f_B_iv = 1 - 1 / (1 + prod_iv)
-            u_lo_B.append(u_i_iv.a)
-            u_hi_B.append(u_i_iv.b)
-            f_B_up.append(f_B_iv.b)
+        # Precompute exact integer bounds for 1 + lam_hi * r^B and 1 + lam_lo * r^(B + d),
+        # and exact ceiling of lam_hi * r^B / (1 + lam_hi * r^B) on the F_SCALE grid.
+        hi_term_B = [b_hi_R + a_hi * p_hi[B] for B in range(maxB + 1)]
+        lo_term_B = [b_lo_R + a_lo * p_lo[B + d] for B in range(maxB + 1)]
+        f_B_int = [ceil_div(a_hi * p_hi[B] * F_SCALE, hi_term_B[B]) for B in range(maxB + 1)]
 
         b_per_b0 = []
         f_per_b0 = []
         for b0 in range(G):
-            blo = b0_lo_arr[b0]
-            bhi = b0_hi_arr[b0]
-            fb0 = f_b0_up[b0]
+            p_hi_b0 = p_hi[b0]
+            p_lo_b0p1 = p_lo[b0 + 1]
+            fb0 = f_b0_int[b0]
             bs = []
             fs = []
             for B in range(maxB + 1):
-                # Direct interval intersection test (zero floor() boundary ambiguity)
-                if blo <= u_hi_B[B] and bhi >= u_lo_B[B]:
-                    f_up = fb0 if fb0 < f_B_up[B] else f_B_up[B]
-                    f_int = int(math.ceil(float(f_up.b) * F_SCALE)) + 1
-                    # Verify f_int / F_SCALE >= f_up in 50-digit outward-rounded arithmetic
-                    if not (iv.mpf(f_int) / F_SCALE >= f_up):
-                        f_int += 1
-                        if not (iv.mpf(f_int) / F_SCALE >= f_up):
-                            raise RuntimeError("Failed to certify integer upper bound on factor")
+                # Conservative algebraic intersection test (zero logarithms):
+                #   r^b0 * (1 + lam_hi * r^B) >= 1   and   r^(b0 + 1) * (1 + lam_lo * r^(B + d)) <= 1
+                if p_hi_b0 * hi_term_B[B] >= b_hi_R2 and p_lo_b0p1 * lo_term_B[B] <= b_lo_R2:
+                    f_int = fb0 if fb0 < f_B_int[B] else f_B_int[B]
+                    if f_int <= 0 or f_int > F_SCALE:
+                        raise RuntimeError(f"Invalid integer factor bound {f_int}")
                     bs.append(B)
                     fs.append(f_int)
             if bs:
-                # Verify contiguity or keep explicit index array
                 b_per_b0.append(np.array(bs, dtype=np.int32))
                 f_per_b0.append(np.array(fs, dtype=np.int64))
             else:
@@ -359,19 +384,15 @@ def verify_interval_exact(min_adj, lam_lo, lam_hi, G, Psi_cand):
         B_lists[d] = b_per_b0
         F_int_lists[d] = f_per_b0
 
-    # Exact integer verification over ALL types i, ALL bins b0, and ALL compatible sums B!
-    # Check overflow safety: max(F_int) <= F_SCALE = 10^12, max(M_i[B]) <= 3 * C_SCALE = 3*10^8.
-    # Product <= 3*10^20 > 2^63-1, so use Python exact arbitrary-precision int or object/split check!
-    # Fast exact trick: check in int64? No, 3*10^20 overflows int64!
-    # Use C_SCALE = 10^6 and F_SCALE = 10^11 -> max product = 3*10^17 < 9.22*10^18 = 2^63 - 1!
-    # Wait: even cleaner, split or use C_SCALE = 10^6, F_SCALE = 10^11 (still 10^-6 potential precision
-    # and 10^-11 factor precision!) AND check int64 overflow bound explicitly!
+    # Exact integer verification over ALL types i, ALL bins b0, and ALL compatible sums B.
+    # Each C[i, b] <= 2 * 10^12 => M_i[B] <= 6 * 10^12 < 2^63 - 1 (exact int64 max-plus convolution);
+    # the contraction product F_int * M_i[B] < F_SCALE * C[i, b0] is checked in arbitrary-precision Python int.
     max_num = 0
     max_den = 1
     for i, row in enumerate(min_adj):
         d = len(row)
         if d == 0:
-            # Empty sum: LHS = 0 < F_SCALE * C[i, b0] strictly since C[i, b0] >= 1!
+            # Empty sum: LHS = 0 < F_SCALE * C[i, b0] strictly since C[i, b0] >= 1.
             continue
         elif d == 1:
             conv = C[row[0]]
@@ -390,12 +411,8 @@ def verify_interval_exact(min_adj, lam_lo, lam_hi, G, Psi_cand):
             if bs is None:
                 continue
             fs = f_per_b0[b0]
-            # Exact arbitrary-precision Python int check via object-free inner loop?
-            # Actually len(bs) is only ~4-10, so Python int loop is tiny, OR check max in float64?
-            # NEVER trust float64! Use exact Python int (len(bs) <= 12 -> fast!).
             rhs = F_SCALE * int(Ci[b0])
             conv_slice = conv[bs]
-            # Exact Python int comparison for every B in bs
             best_lhs = 0
             for idx_b in range(len(bs)):
                 lhs = int(fs[idx_b]) * int(conv_slice[idx_b])
@@ -412,7 +429,7 @@ def verify_interval_exact(min_adj, lam_lo, lam_hi, G, Psi_cand):
 
     gamma_exact = Fraction(max_num, max_den)
     if not (gamma_exact < 1):
-        raise RuntimeError(f"Certified gamma {float(gamma_exact)} >= 1 on [{lam_lo}, {lam_hi}]")
+        raise RuntimeError(f"Certified gamma {gamma_exact} >= 1 on [{lam_lo}, {lam_hi}]")
     return gamma_exact
 
 
@@ -485,9 +502,10 @@ def main():
             worst_gamma = gamma_cert
         prev_psi = Psi
         prev_L = L
+        q_up = (gamma_cert.numerator * 10**6 + gamma_cert.denominator - 1) // gamma_cert.denominator
         print(
             f"Interval [{lam_lo}, {lam_hi}] (M_{L}^rel, {len(min_adj)} states, G={G_used}): "
-            f"exact gamma <= {float(gamma_cert):.6f} < 1 [CERTIFIED]",
+            f"exact gamma <= {q_up // 10**6}.{q_up % 10**6:06d} < 1 [CERTIFIED]",
             file=sys.stderr,
         )
 
