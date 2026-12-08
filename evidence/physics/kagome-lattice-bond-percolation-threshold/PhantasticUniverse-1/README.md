@@ -15,11 +15,11 @@ with total interval width $0.001799$, bracketing the high-precision numerical es
 | Source | Lower bound | Upper bound | Width | Status |
 |---|---:|---:|---:|---|
 | Wierman, Yu & Huang (2015) | `0.522394` | `0.526750` | `0.004356` | Refereed (substitution, 1-hex vs. martini) |
-| Wierman (2017) | `0.522551` | `0.526490` | `0.003939` | Refereed state of the art |
-| Physics Commons PC-842 (Dec 2026) | `0.523680100` | `0.525533999` | `0.001854` | Unreviewed (1-hex, $B=6$ on both sides) |
+| Wierman (2017) | `0.522551` | `0.526490` | `0.003939` | Refereed state of the art (primary benchmark) |
+| Physics Commons PC-842 (Dec 2026) | `0.523680100` | `0.525533999` | `0.001854` | Unverified external benchmark (1-hex, $B=6$ on both sides) |
 | **This certificate** | **`104737/200000` (`0.523685`)** | **`131371/250000` (`0.525484`)** | **`0.001799`** | **100% exact pure-Python integer verification (`~4.7 s`, `~18.5 MB` RAM)** |
 
-This improves both endpoints of the refereed 2017 record by $+0.001134$ below and $-0.001006$ above (closing $54.3\%$ of the refereed rigorous gap), and improves both endpoints of the unreviewed PC-842 certificate.
+This improves both endpoints of the primary refereed benchmark (Wierman 2017) by $+0.001134$ below and $-0.001006$ above (closing $54.3\%$ of the refereed rigorous gap), and also improves both endpoints of the unverified external PC-842 benchmark.
 
 ---
 
@@ -29,11 +29,13 @@ This improves both endpoints of the refereed 2017 record by $+0.001134$ below an
 
 The kagome lattice $\mathcal{K}$ is the line graph of the hexagonal lattice $\mathbb{H}$: each vertex of $\mathbb{H}$ is replaced by a triangle of 3 edges, and each edge of $\mathbb{H}$ becomes a degree-4 vertex of $\mathcal{K}$. Represent the vertices of $\mathbb{H}$ as $(x, y, c) \in \mathbb{Z}^2 \times \{0, 1\}$, where each $c=0$ vertex $(x, y, 0)$ is adjacent to $(x, y, 1)$, $(x-1, y, 1)$, and $(x, y-1, 1)$.
 
-The 2-parameter inhomogeneous martini lattice $\mathcal{M}(s, t)$ is obtained from $\mathbb{H}$ by replacing each $c=0$ vertex by a triangle of edge probability $t \in (0, 1)$, while keeping each $c=1$ vertex as a 3-star with incident edge probability $s \in (0, 1)$. By the generalized star-triangle / 3-terminal planar self-duality theorem (Ziff 2006; Scullard 2006; Wierman, Yu & Huang 2015, Section 2), the exact critical curve of $\mathcal{M}(s, t)$ is
+The 2-parameter inhomogeneous martini lattice $\mathcal{M}(s, t)$ is obtained from $\mathbb{H}$ by replacing each $c=0$ vertex by a triangle of edge probability $t \in (0, 1)$, while keeping each $c=1$ vertex as a 3-star with incident edge probability $s \in (0, 1)$. By the generalized star-triangle / 3-terminal planar self-duality theorem (Ziff 2006; Scullard 2006; Bollobás & Riordan 2010; Wierman, Yu & Huang 2015, Section 2), the exact critical curve of $\mathcal{M}(s, t)$ is
 
-$$F(s, t) := 2 s^3 t^3 - 3 s^3 t^2 - 3 s^2 t^3 + 3 s^2 t^2 + 3 s^2 t = 1,$$
+$$F(s, t) := 2 s^3 t^3 - 3 s^3 t^2 - 3 s^2 t^3 + 3 s^2 t^2 + 3 s^2 t = 1.$$
 
-with $\theta_{\mathcal{M}}(s, t) = 0$ whenever $F(s, t) < 1$ (strictly subcritical) and $\theta_{\mathcal{M}}(s, t) > 0$ whenever $F(s, t) > 1$ (strictly supercritical).
+On $(0, 1)^2$, both partial derivatives are strictly positive:
+$$\frac{\partial F}{\partial s} = 3 s t \Bigl[ 2(1 - t) + 2t(1 - t)(1 - s) + t(2 - s) \Bigr] > 0, \qquad \frac{\partial F}{\partial t} = 3 s^2 \Bigl[ (1 - t)^2 + 2t(1 - t)(2 - s) \Bigr] > 0.$$
+Hence $\theta_{\mathcal{M}}(s, t) = 0$ whenever $F(s, t) < 1$ (strictly subcritical) and $\theta_{\mathcal{M}}(s, t) > 0$ whenever $F(s, t) > 1$ (strictly supercritical).
 
 We use two periodic, vertex-disjoint tilings of $\mathbb{H}$:
 
@@ -42,15 +44,15 @@ We use two periodic, vertex-disjoint tilings of $\mathbb{H}$:
 
 To construct the matching planar cell of $\mathcal{M}(s, t)$ on the exact same $B$ boundary vertices, each internal edge of $\mathbb{H}$ carries probability $s$, each $c=0$ triangle carries probability $t$, each boundary edge incident to a $c=1$ vertex inside the tile carries probability $s$, and each boundary edge incident to a $c=0$ vertex inside the tile is contracted (probability $1$). Because $\mathbb{H}$ is bipartite, every inter-tile boundary vertex joins one $c=0$ tile (weight $1$) to one $c=1$ tile (weight $s$), so gluing adjacent tiles edge-disjointly reproduces $\mathcal{M}(s, t)$ exactly.
 
-### 2. Planar Exterior-Partition 2-Terminal Cell Replacement Theorem
+### 2. Exterior-Conditioned Two-Terminal Connectivity Replacement Theorem
 
-Fix either periodic tiling with $B \in \{6, 8\}$ boundary vertices per tile, and choose the origin $o$ to be a boundary vertex of the tiling (all vertices of $\mathcal{K}$ are equivalent by vertex-transitivity). Let $B_R$ be an increasing exhaustion of the plane by finite simply-connected unions of complete tiles containing $o$ in their interior, with outer boundary $\partial B_R$.
+Fix either periodic tiling with $B \in \{6, 8\}$ boundary vertices per tile, and choose the origin $o$ to be a boundary vertex of the tiling (all vertices of $\mathcal{K}$ are equivalent by vertex-transitivity). Each kagome tile and its corresponding martini tile admit a common planar embedding inside a closed topological disk whose boundary circle carries the $B$ shared terminals $\{0, \dots, B-1\}$ in identical counterclockwise cyclic order, with all internal vertices and edges lying strictly inside the disk and all inter-tile connections wired outside the disks. Let $B_R$ be an increasing exhaustion of the plane by finite simply-connected unions of complete tile disks containing $o$ in their interior, with outer boundary $\partial B_R$ lying on the unbounded outer face.
 
-**Theorem (2-Terminal Cell Replacement).** Suppose that for every non-crossing partition $\pi_{\mathrm{ext}} \in \mathrm{NC}_B$ of the $B$ cyclic boundary vertices $\{0, \dots, B-1\}$ and every pair of distinct blocks $S \ne T$ of $\pi_{\mathrm{ext}}$,
+**Theorem (Exterior-Conditioned Two-Terminal Cell Replacement).** Suppose that for every non-crossing exterior partition $\pi_{\mathrm{ext}} \in \mathrm{NC}_B$ of the $B$ cyclic boundary terminals $\{0, \dots, B-1\}$ and every pair of distinct blocks $S \ne T$ of $\pi_{\mathrm{ext}}$,
 
 $$\mathbb{P}_{\mathcal{K}, p}\!\big(S \leftrightarrow T \text{ in } \pi_{\mathrm{ext}} \vee \pi_{\mathrm{int}}\big) \le \mathbb{P}_{\mathcal{M}, (s, t)}\!\big(S \leftrightarrow T \text{ in } \pi_{\mathrm{ext}} \vee \pi_{\mathrm{int}}\big),$$
 
-where $\pi_{\mathrm{int}}$ is the random boundary connectivity partition induced by the cell. Then $\theta_{\mathcal{K}}(p) \le \theta_{\mathcal{M}}(s, t)$. Reversing the inequality yields $\theta_{\mathcal{K}}(p) \ge \theta_{\mathcal{M}}(s, t)$.
+where $\pi_{\mathrm{int}}$ is the random boundary connectivity partition induced by the cell. (Note that full partition-lattice stochastic domination is *not* required; only these exterior-conditioned two-terminal connectivity comparisons are needed.) Then $\theta_{\mathcal{K}}(p) \le \theta_{\mathcal{M}}(s, t)$. Reversing the inequality yields $\theta_{\mathcal{K}}(p) \ge \theta_{\mathcal{M}}(s, t)$.
 
 *Proof.* Order the $N_R$ tiles inside $B_R$ as $C_1, \dots, C_{N_R}$, and let $H_j$ be the hybrid planar graph in which $C_1, \dots, C_j$ are $\mathcal{M}(s, t)$ cells and $C_{j+1}, \dots, C_{N_R}$ are $\mathcal{K}(p)$ cells ($H_0 = \mathcal{K}|_{B_R}$, $H_{N_R} = \mathcal{M}|_{B_R}$). At step $j$, contract $\partial B_R$ into a single outer vertex $v_\infty$; because $\partial B_R$ lies on the outer face of the planar graph $H_j$, the contracted graph $H_j / \partial B_R$ remains planar, and the connection event $\{o \leftrightarrow \partial B_R\}$ in $H_j$ is identical to $\{o \leftrightarrow v_\infty\}$ in $H_j / \partial B_R$.
 
@@ -76,12 +78,12 @@ Telescoping from $j=1$ to $N_R$ gives $\mathbb{P}_{\mathcal{K}, p}(o \leftrighta
 
 ## Verification and Reproduction
 
-`run.py` uses only the Python standard library (`json`, `math`, `sys`, `fractions`) and performs all probability computations and inequalities in exact arbitrary-precision integer arithmetic. It verifies:
+`run.py` uses only the Python standard library (`functools`, `json`, `math`, `sys`, `fractions`) and performs all geometry, probability computations, and exterior-conditioned two-terminal connectivity comparisons in exact arbitrary-precision integer arithmetic (zero floating-point operations in the proof-critical path). It verifies:
 
-1. Exact algebraic sanity checks of $F(s, t)$ (including $F(1/\sqrt{2}, 1/\sqrt{2}) = 1$) and strict subcriticality / supercriticality of the two rational witnesses.
-2. Connectivity, bipartiteness, and exact periodic tiling of $\mathbb{H}$ for both the 1-hexagon ($\bmod\, 3$) and 2-hexagon domino ($\bmod\, 5$) tiles, plus exact degree-2 boundary / degree-4 interior structure of the kagome cells.
+1. Exact algebraic boundary checks and the homogeneous root $s = t = 1/\sqrt{2}$ of $F(s, t)$, plus strict subcriticality / supercriticality of the two rational witnesses.
+2. Connectivity, bipartiteness, exact periodic tiling of $\mathbb{H}$ for both the 1-hexagon ($\bmod\, 3$) and 2-hexagon domino ($\bmod\, 5$) tiles, exact integer cross-product cyclic ordering of the $B$ boundary terminals, and exact degree-2 boundary / degree-4 interior structure of the kagome cells.
 3. Exact integer frontier dynamic programming for both $\mathcal{K}$ and $\mathcal{M}(s, t)$ distributions (checking exact probability mass conservation).
-4. Exact Catalan counts ($|\mathrm{NC}_6| = 132$, $|\mathrm{NC}_8| = 1430$) and all $630 + 12{,}012 = 12{,}642$ exact integer 2-terminal connectivity inequalities.
+4. Exact Catalan counts ($|\mathrm{NC}_6| = 132$, $|\mathrm{NC}_8| = 1430$) and all $630 + 12{,}012 = 12{,}642$ exact integer exterior-conditioned two-terminal connectivity inequalities.
 
 Run under isolated optimized mode:
 
@@ -97,10 +99,11 @@ Observed runtime: `~4.7 s` single-core, peak RSS `~18.5 MB`.
 
 1. R. M. Ziff, *Generalized cell-dual-cell transformation and exact thresholds for percolation*, Phys. Rev. E **73**, 016134 (2006).
 2. C. R. Scullard, *Exact site percolation thresholds using a site-to-bond transformation and the star-triangle transformation*, Phys. Rev. E **73**, 016107 (2006).
-3. J. C. Wierman, G. Yu, and T. Huang, *A disproof of Tsallis' bond percolation threshold conjecture for the kagome lattice*, Electron. J. Combin. **22**(2), #P2.52 (2015).
-4. J. C. Wierman, *Improving the kagome lattice bond percolation threshold bounds using the substitution method*, J. Phys. A: Math. Theor. **50**, 295001 (2017).
-5. C. R. Scullard and J. L. Jacobsen, *Bond percolation thresholds on Archimedean lattices from critical polynomial roots*, Phys. Rev. Research **2**, 012050 (2020), arXiv:1910.12376.
-6. J. M. Nápoles-Duarte, *PC-842: Two-sided bounds for kagome bond percolation* (Physics Commons issue #89 / #221, December 2026).
+3. B. Bollobás and O. Riordan, *Percolation on self-dual polygon configurations*, in *An Irregular Mind*, Bolyai Society Mathematical Studies **21**, pp. 131–217 (2010), arXiv:1001.4674.
+4. J. C. Wierman, G. Yu, and T. Huang, *A disproof of Tsallis' bond percolation threshold conjecture for the kagome lattice*, Electron. J. Combin. **22**(2), #P2.52 (2015).
+5. J. C. Wierman, *On bond percolation threshold bounds for Archimedean lattices with degree three*, J. Phys. A: Math. Theor. **50**(29), 295001 (2017), DOI: 10.1088/1751-8121/aa76f0.
+6. C. R. Scullard and J. L. Jacobsen, *Bond percolation thresholds on Archimedean lattices from critical polynomial roots*, Phys. Rev. Research **2**, 012050 (2020), arXiv:1910.12376.
+7. J. M. Nápoles-Duarte, *PC-842: Two-sided bounds for kagome bond percolation* (unverified external benchmark; Physics Commons issue #89 / #221, December 2026).
 
 ---
 

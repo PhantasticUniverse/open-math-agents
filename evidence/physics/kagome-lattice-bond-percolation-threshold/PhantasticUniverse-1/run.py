@@ -38,6 +38,7 @@ Method (100% pure Python stdlib, exact integer / Fraction arithmetic):
 Zero assert statements: every invariant fails closed with RuntimeError under `python3 -O -I`.
 """
 
+import functools
 import json
 import math
 import sys
@@ -84,12 +85,14 @@ def canon_edge(u, v):
     return (u, v) if u < v else (v, u)
 
 
-def h_embed_2d(v):
-    """Standard planar embedding of H in R^2 (used only to sort boundary edges cyclically)."""
+def h_embed_int(v):
+    """Exact integer planar coordinates (X, Y) = (2x + y + c, 3y + c) for H.
+
+    The standard Euclidean embedding is (X / 2, (sqrt(3) / 6) * Y); positive rescaling
+    of each axis preserves half-plane signs and all cross-product orientations exactly.
+    """
     x, y, c = v
-    px = x + 0.5 * y + (0.5 if c == 1 else 0.0)
-    py = (math.sqrt(3.0) / 2.0) * y + (math.sqrt(3.0) / 6.0 if c == 1 else 0.0)
-    return (px, py)
+    return (2 * x + y + c, 3 * y + c)
 
 
 def martini_critical_poly(s, t):
@@ -104,10 +107,9 @@ def martini_critical_poly(s, t):
 
 
 def verify_martini_polynomial_sanity():
-    """Verify exact algebraic identities of the martini critical polynomial."""
-    # Check F(s, t) is strictly increasing in s and t on (0, 1)^2 at witnesses,
-    # and check the homogeneous critical point s = t = 1/sqrt(2) algebraically:
-    # Let u = p^2 = 1/2; then 2 u^3 + 3 u^2 - 1 = 2/8 + 3/4 - 1 = 0 and -6 u^2 + 3 u = -3/2 + 3/2 = 0.
+    """Verify exact algebraic boundary values and the homogeneous root s = t = 1/sqrt(2)."""
+    # At s = t = p with u = p^2 = 1/2:
+    # F(p, p) - 1 = (2 u^3 + 3 u^2 - 1) + p * (-6 u^2 + 3 u) = 0 + p * 0 = 0.
     u = Fraction(1, 2)
     even_part = 2 * (u ** 3) + 3 * (u ** 2) - 1
     odd_coeff = -6 * (u ** 2) + 3 * u
@@ -181,16 +183,35 @@ def build_tile_cells(tile_verts):
             else:
                 bdry_edges_H.append(e)
 
-    # Sort boundary edges in cyclic counterclockwise order around the tile centroid
-    cx = sum(h_embed_2d(v)[0] for v in tile_verts) / len(tile_verts)
-    cy = sum(h_embed_2d(v)[1] for v in tile_verts) / len(tile_verts)
+    # Sort boundary edges in cyclic counterclockwise order around the exact integer tile centroid
+    # using an exact integer half-plane + cross-product comparator (zero floating-point geometry).
+    n_tile = len(tile_verts)
+    sum_X = sum(h_embed_int(v)[0] for v in tile_verts)
+    sum_Y = sum(h_embed_int(v)[1] for v in tile_verts)
 
-    def edge_angle(e):
-        p1 = h_embed_2d(e[0])
-        p2 = h_embed_2d(e[1])
-        return math.atan2(0.5 * (p1[1] + p2[1]) - cy, 0.5 * (p1[0] + p2[0]) - cx)
+    def edge_vec(e):
+        x1, y1 = h_embed_int(e[0])
+        x2, y2 = h_embed_int(e[1])
+        # Vector proportional to midpoint(e) - centroid(tile): 2*n_tile * ((x1+x2)/2 - sum_X/n_tile)
+        dx = n_tile * (x1 + x2) - 2 * sum_X
+        dy = n_tile * (y1 + y2) - 2 * sum_Y
+        if dx == 0 and dy == 0:
+            raise RuntimeError("Degenerate boundary edge midpoint at tile centroid")
+        return dx, dy
 
-    bdry_edges_H = tuple(sorted(bdry_edges_H, key=edge_angle))
+    def cmp_ccw(e1, e2):
+        dx1, dy1 = edge_vec(e1)
+        dx2, dy2 = edge_vec(e2)
+        h1 = 0 if (dy1 > 0 or (dy1 == 0 and dx1 > 0)) else 1
+        h2 = 0 if (dy2 > 0 or (dy2 == 0 and dx2 > 0)) else 1
+        if h1 != h2:
+            return -1 if h1 < h2 else 1
+        cross = dx1 * dy2 - dy1 * dx2
+        if cross == 0:
+            raise RuntimeError("Collinear boundary edge midpoints in same half-plane")
+        return -1 if cross > 0 else 1
+
+    bdry_edges_H = tuple(sorted(bdry_edges_H, key=functools.cmp_to_key(cmp_ccw)))
     B = len(bdry_edges_H)
     b_verts = tuple(range(B))
 
